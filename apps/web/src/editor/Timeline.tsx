@@ -790,10 +790,13 @@ export const Timeline: React.FC<TimelineProps> = ({
   const segmentPointerDown = (e: React.PointerEvent, seg: Segment) => {
     if (e.button !== 0 || e.target !== e.currentTarget) return;
     if (tool === "blade") return bladeSegment(e);
+    const from = segments.findIndex((s) => s.id === seg.id);
+    if (inGroup(`segment:${seg.id}`)) {
+      return startGroupDrag(e, `segment:${seg.id}`, segmentPositions[from], segmentPositions[from] + segmentDuration(seg));
+    }
     e.preventDefault();
     e.stopPropagation();
     const startX = e.clientX;
-    const from = segments.findIndex((s) => s.id === seg.id);
     const others = segments.filter((s) => s.id !== seg.id);
     const dur = segmentDuration(seg);
     const left0 = segmentPositions[from] * pxPerSec;
@@ -925,10 +928,14 @@ export const Timeline: React.FC<TimelineProps> = ({
   /** O item faz parte de uma seleção de vários (arrastá-lo leva todos) */
   const inGroup = (key: string) => selectionCount(multiSelection) > 1 && selectionHas(multiSelection, key);
 
+  /** O clique que vem depois de um arrasto em grupo não abre o item (legenda seleciona no click) */
+  const groupDragged = useRef(false);
+
   /**
    * Arrasta todos os selecionados juntos pelo item pego (`start`/`end` dele no
-   * vídeo final): motions, overlays, textos e áudio andam a mesma distância
-   * (`moveTimelineItems`); trechos de vídeo e legendas ficam. Gruda pelas
+   * vídeo final), por qualquer item do grupo — trecho, legenda, motion,
+   * overlay, texto ou áudio (`moveTimelineItems`: com trecho na seleção, o
+   * bloco de trechos muda de lugar e a legenda vai grudada nele). Gruda pelas
    * bordas do item pego nas dos itens de fora do grupo. Clique sem arrastar
    * seleciona só aquele item.
    */
@@ -954,6 +961,7 @@ export const Timeline: React.FC<TimelineProps> = ({
       if (!moved && Math.abs(ev.clientX - startX) < 4) return;
       if (!moved) {
         moved = true;
+        groupDragged.current = true;
         document.body.classList.add("dragging-clip");
       }
       let d = (ev.clientX - startX) / pxPerSec;
@@ -968,9 +976,13 @@ export const Timeline: React.FC<TimelineProps> = ({
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       document.body.classList.remove("dragging-clip");
-      if (moved) return;
+      if (moved) {
+        window.setTimeout(() => (groupDragged.current = false), 0);
+        return;
+      }
       const id = key.slice(key.indexOf(":") + 1);
-      if (key.startsWith("audio:")) onSelectAudioClip(id);
+      if (key.startsWith("segment:")) onSelectSegment(id);
+      else if (key.startsWith("audio:")) onSelectAudioClip(id);
       else if (key.startsWith("overlay:")) onSelectOverlay(id);
       else if (key.startsWith("motion:")) onSelectMotion(id);
     };
@@ -1403,9 +1415,15 @@ export const Timeline: React.FC<TimelineProps> = ({
                 className={`blk cap-blk ${selectedCaption === block.id ? "selected" : ""} ${block.sourceId === null ? "narration" : ""} ${inMulti(`caption:${block.id}`)}`}
                 style={{ left: start * pxPerSec, width: Math.max((end - start) * pxPerSec, 10) }}
                 onPointerDown={(e) =>
-                  tool === "blade" && e.button === 0 ? bladeItem(e, `caption:${block.id}`) : e.stopPropagation()
+                  tool === "blade" && e.button === 0
+                    ? bladeItem(e, `caption:${block.id}`)
+                    : e.button === 0 && inGroup(`caption:${block.id}`) // as alças param o evento antes
+                      ? startGroupDrag(e, `caption:${block.id}`, start, end)
+                      : e.stopPropagation()
                 }
-                onClick={() => tool !== "blade" && onSelectCaption(block.id === selectedCaption ? null : block.id)}
+                onClick={() =>
+                  tool !== "blade" && !groupDragged.current && onSelectCaption(block.id === selectedCaption ? null : block.id)
+                }
                 title={text}
               >
                 <div
@@ -1535,7 +1553,7 @@ export const Timeline: React.FC<TimelineProps> = ({
         {multiSelection && selectionCount(multiSelection) > 0 && (
           <span
             className="tl-multi"
-            title="Arraste um dos itens para mover todos juntos (motions, overlays, textos e áudio; trechos de vídeo e legenda ficam)"
+            title="Arraste qualquer um dos itens para mover todos juntos (trechos de vídeo levam a legenda grudada)"
           >
             <strong>{selectionCount(multiSelection)}</strong>&nbsp;selecionado(s)
             {multiSelection.segments.length > 0 && multiSelection.segments.length >= segments.length && (

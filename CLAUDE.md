@@ -342,10 +342,14 @@ e é planejado DEPOIS dos cortes, sobre o vídeo final.
   para TODO item: trecho, áudio, overlay/texto, motion (o 2º pedaço ancora no
   corte) e bloco de legenda (cada palavra vai para o lado do meio dela).
 - Vários itens (retângulo no fundo vazio ou Shift/Ctrl+clique,
-  `selection.ts`): Delete/menu agem em todos; arrastar um deles leva o grupo
-  (`moveTimelineItems`: motions, overlays/textos e áudio andam a mesma
-  distância, o grupo para inteiro na borda; trechos e legendas ficam; um
-  Ctrl+Z desfaz). Clique sem arrastar num item do grupo seleciona só ele.
+  `selection.ts`): Delete/menu agem em todos; arrastar QUALQUER um leva o
+  grupo inteiro (`moveTimelineItems`, um Ctrl+Z desfaz). Com trecho na
+  seleção, os trechos mudam de lugar na sequência como um bloco e legenda e
+  motions deles vão grudados (tempo do bruto); overlays, textos, áudio e
+  motions de outros trechos selecionados andam o deslocamento real do bloco.
+  Sem trecho, o grupo anda livre no tempo final e para inteiro na borda
+  (legenda sozinha não anda: é presa à fala). Clique sem arrastar num item
+  do grupo seleciona só ele.
 - Entrada e saída (`ElementAnimSchema`: efeito da biblioteca fechada
   `ANIM_EFFECTS` + duração + curva `EASINGS`; contas em `animations.ts`,
   `animAt`): `enter`/`exit` no trecho de vídeo (aba Mídia ao clicar no

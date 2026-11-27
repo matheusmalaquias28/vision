@@ -80,10 +80,10 @@ describe("seleção de vários itens na timeline", () => {
     expect(out.motions.map((m) => m.id)).toEqual(["m1"]);
   });
 
-  it("arrasto em grupo: motions, overlays e áudio andam juntos; trecho e legenda ficam", () => {
+  it("arrasto em grupo sem trecho: motions, overlays e áudio andam juntos; legenda fica", () => {
     const base = recipe();
     const r = { ...base, overlays: [{ ...ov("o1", 4, 6) }] };
-    const out = moveTimelineItems(r, selectionFromKeys(["motion:m1", "audio:a1", "overlay:o1", "segment:seg_01", "caption:cap_01"]), 1.5);
+    const out = moveTimelineItems(r, selectionFromKeys(["motion:m1", "audio:a1", "overlay:o1", "caption:cap_01"]), 1.5);
     expect(motionOutputStart(out.timeline.segments, out.motions[0])).toBeCloseTo(3.5);
     expect(out.motions[1]).toBe(r.motions[1]); // fora da seleção
     expect(out.audioClips.find((c) => c.id === "a1")!.start).toBe(3.5);
@@ -111,9 +111,45 @@ describe("seleção de vários itens na timeline", () => {
     expect(fwd2.audioClips.find((c) => c.id === "a1")!.start).toBe(4);
   });
 
-  it("só trechos e legendas: nada muda", () => {
+  it("legenda sozinha não anda (é presa à fala do trecho)", () => {
     const r = recipe();
-    expect(moveTimelineItems(r, selectionFromKeys(["segment:seg_01", "caption:cap_01"]), 3)).toBe(r);
+    expect(moveTimelineItems(r, selectionFromKeys(["caption:cap_01"]), 3)).toBe(r);
+  });
+
+  it("com trecho na seleção: o trecho muda de lugar e tudo vai junto", () => {
+    // seg_01 = saída 0–10, seg_02 = saída 10–28; arrastar seg_01 para depois de seg_02
+    const r = { ...recipe(), overlays: [ov("o1", 4, 6)] };
+    const sel = selectionFromKeys(["segment:seg_01", "caption:cap_01", "motion:m1", "audio:a1", "overlay:o1"]);
+    const out = moveTimelineItems(r, sel, 15);
+    expect(out.timeline.segments.map((x) => x.id)).toEqual(["seg_02", "seg_01"]);
+    // o bloco andou 18 s (a duração do vizinho): o resto anda o mesmo
+    expect(out.overlays[0]).toMatchObject({ start: 22, end: 24 });
+    expect(out.audioClips.find((c) => c.id === "a1")!.start).toBe(20);
+    // legenda e motion grudados no trecho: mesma âncora no bruto, novo lugar no final
+    expect(out.captions).toBe(r.captions);
+    expect(out.motions[0]).toBe(r.motions[0]);
+    expect(motionOutputStart(out.timeline.segments, out.motions[0])).toBeCloseTo(20);
+  });
+
+  it("arrasto curto demais para trocar de lugar não muda nada", () => {
+    const r = recipe();
+    expect(moveTimelineItems(r, selectionFromKeys(["segment:seg_01", "audio:a1"]), 3)).toBe(r);
+  });
+
+  it("motion selecionado de um trecho que ficou anda a mesma distância do bloco", () => {
+    const base = recipe();
+    const r = { ...base, motions: [...base.motions, { ...base.motions[0], id: "m3", sourceTime: 20 }] }; // saída 18
+    const out = moveTimelineItems(r, selectionFromKeys(["segment:seg_02", "motion:m3"]), -15);
+    expect(out.timeline.segments.map((x) => x.id)).toEqual(["seg_02", "seg_01"]);
+    // seg_02 foi para o começo (andou −10): m3 andou junto com ele, sem retime
+    expect(motionOutputStart(out.timeline.segments, out.motions[2])).toBeCloseTo(8);
+    // m1 (no seg_01, fora da seleção) segue o próprio trecho, que foi para depois
+    expect(motionOutputStart(out.timeline.segments, out.motions[0])).toBeCloseTo(20);
+  });
+
+  it("todos os trechos selecionados: o vídeo não tem para onde ir", () => {
+    const r = recipe();
+    expect(moveTimelineItems(r, selectionFromKeys(["segment:seg_01", "segment:seg_02", "audio:a1"]), 5)).toBe(r);
   });
 });
 
