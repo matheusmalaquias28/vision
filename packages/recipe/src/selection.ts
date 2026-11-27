@@ -1,4 +1,7 @@
+import { MIN_AUDIO_CLIP_SECONDS } from "./audioClips";
+import { motionOutputStart, retimeMotion } from "./motions";
 import type { Recipe } from "./schema";
+import { outputDuration } from "./time";
 
 /**
  * Vários itens selecionados de uma vez na timeline (retângulo ou
@@ -90,3 +93,61 @@ export function deleteTimelineItems(recipe: Recipe, s: TimelineSelection): { rec
     keptAllSegments,
   };
 }
+
+const r2 = (v: number) => Math.round(v * 100) / 100;
+
+/**
+ * Arrasto em grupo: desloca no tempo do vídeo final tudo o que está
+ * selecionado e pode andar sozinho — motions (a âncora no bruto segue o novo
+ * lugar, como no arrasto de um só), overlays/textos e clipes de áudio. Trechos
+ * de vídeo (a ordem da sequência) e blocos de legenda (presos à fala) ficam.
+ * O grupo anda inteiro: o deslocamento para na primeira borda (0 ou fim do
+ * vídeo) que algum item alcançaria, mantendo as distâncias entre eles.
+ */
+export function moveTimelineItems(recipe: Recipe, s: TimelineSelection, deltaSec: number): Recipe {
+  const segments = recipe.timeline.segments;
+  const total = outputDuration(segments);
+  const motionIds = new Set(s.motions);
+  const overlayIds = new Set(s.overlays);
+  const audioIds = new Set(s.audio);
+  let lo = -Infinity;
+  let hi = Infinity;
+  const bound = (start: number, maxStart: number) => {
+    lo = Math.max(lo, -start);
+    hi = Math.min(hi, maxStart - start);
+  };
+  const motionStarts = new Map<string, number>();
+  for (const m of recipe.motions) {
+    if (!motionIds.has(m.id) || m.status === "rejected") continue;
+    const start = motionOutputStart(segments, m);
+    if (start === null) continue;
+    motionStarts.set(m.id, start);
+    bound(start, Math.max(total - m.durationSeconds, 0));
+  }
+  for (const o of recipe.overlays) {
+    if (!overlayIds.has(o.id)) continue;
+    bound(o.start, o.end === null ? total - MIN_ITEM_SECONDS : total - (o.end - o.start));
+  }
+  for (const c of recipe.audioClips) {
+    if (audioIds.has(c.id)) bound(c.start, total - MIN_AUDIO_CLIP_SECONDS);
+  }
+  if (lo === -Infinity) return recipe; // nada que ande no tempo
+  // item que já passava da borda não trava o grupo no sentido contrário
+  const d = r2(Math.min(Math.max(deltaSec, Math.min(lo, 0)), Math.max(hi, 0)));
+  if (d === 0) return recipe;
+  let out: Recipe = {
+    ...recipe,
+    overlays: recipe.overlays.map((o) =>
+      overlayIds.has(o.id) ? { ...o, start: r2(Math.max(0, o.start + d)), end: o.end === null ? null : r2(o.end + d) } : o
+    ),
+    audioClips: recipe.audioClips.map((c) => (audioIds.has(c.id) ? { ...c, start: r2(Math.max(0, c.start + d)) } : c)),
+  };
+  for (const [id, start] of motionStarts) {
+    const m = out.motions.find((x) => x.id === id)!;
+    out = retimeMotion(out, id, start + d, m.durationSeconds);
+  }
+  return out;
+}
+
+/** Duração mínima de um overlay que vai até o fim do vídeo */
+const MIN_ITEM_SECONDS = 0.1;

@@ -18,10 +18,12 @@ import {
   libraryDropTarget,
   mediaKindOf,
   mergeSelections,
+  moveTimelineItems,
   applyCutSuggestions,
   selectionCount,
   selectionFromKeys,
   selectionHas,
+  selectionKeys,
   toggleInSelection,
   type DropTarget,
   type TimelineSelection,
@@ -624,6 +626,10 @@ export const Timeline: React.FC<TimelineProps> = ({
   const startOverlayDrag = (e: React.PointerEvent, id: string, mode: "move" | "start" | "end") => {
     if (e.button !== 0) return; // botão direito abre o menu
     if (tool === "blade") return bladeItem(e, `overlay:${id}`);
+    if (mode === "move" && inGroup(`overlay:${id}`)) {
+      const o = recipe.overlays.find((x) => x.id === id);
+      return o && startGroupDrag(e, `overlay:${id}`, o.start, o.end ?? duration);
+    }
     e.preventDefault();
     e.stopPropagation();
     const startX = e.clientX;
@@ -863,6 +869,9 @@ export const Timeline: React.FC<TimelineProps> = ({
   ) => {
     if (e.button !== 0) return;
     if (tool === "blade") return bladeAudioClip(e, clip);
+    if (mode === "move" && inGroup(`audio:${clip.id}`)) {
+      return startGroupDrag(e, `audio:${clip.id}`, clip.start, audioClipEnd(clip));
+    }
     e.preventDefault();
     e.stopPropagation();
     onSelectAudioClip(clip.id);
@@ -911,6 +920,64 @@ export const Timeline: React.FC<TimelineProps> = ({
     window.addEventListener("pointerup", onUp);
   };
 
+  // ─── Vários itens selecionados: arrastar o grupo ───────────────────
+
+  /** O item faz parte de uma seleção de vários (arrastá-lo leva todos) */
+  const inGroup = (key: string) => selectionCount(multiSelection) > 1 && selectionHas(multiSelection, key);
+
+  /**
+   * Arrasta todos os selecionados juntos pelo item pego (`start`/`end` dele no
+   * vídeo final): motions, overlays, textos e áudio andam a mesma distância
+   * (`moveTimelineItems`); trechos de vídeo e legendas ficam. Gruda pelas
+   * bordas do item pego nas dos itens de fora do grupo. Clique sem arrastar
+   * seleciona só aquele item.
+   */
+  const startGroupDrag = (e: React.PointerEvent, key: string, start: number, end: number) => {
+    const sel = multiSelection;
+    if (!sel) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const orig = recipe;
+    const keys = new Set(selectionKeys(sel));
+    const points = [
+      0,
+      duration,
+      playheadSeconds,
+      ...segmentPositions,
+      ...orig.audioClips.filter((c) => !keys.has(`audio:${c.id}`)).flatMap((c) => [c.start, audioClipEnd(c)]),
+      ...placedMotions.filter((p) => !keys.has(`motion:${p.motion.id}`)).flatMap((p) => [p.outputStart, p.outputEnd]),
+      ...orig.overlays.filter((o) => !keys.has(`overlay:${o.id}`)).flatMap((o) => [o.start, o.end ?? duration]),
+    ];
+    const startX = e.clientX;
+    let moved = false;
+    const onMove = (ev: PointerEvent) => {
+      if (!moved && Math.abs(ev.clientX - startX) < 4) return;
+      if (!moved) {
+        moved = true;
+        document.body.classList.add("dragging-clip");
+      }
+      let d = (ev.clientX - startX) / pxPerSec;
+      // gruda pelo início ou pelo fim do item pego, o que estiver mais perto de uma borda
+      const byStart = snap(start + d, points) - (start + d);
+      const byEnd = snap(end + d, points) - (end + d);
+      if (byStart !== 0 && (byEnd === 0 || Math.abs(byStart) <= Math.abs(byEnd))) d += byStart;
+      else d += byEnd;
+      onChange(moveTimelineItems(orig, sel, d));
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      document.body.classList.remove("dragging-clip");
+      if (moved) return;
+      const id = key.slice(key.indexOf(":") + 1);
+      if (key.startsWith("audio:")) onSelectAudioClip(id);
+      else if (key.startsWith("overlay:")) onSelectOverlay(id);
+      else if (key.startsWith("motion:")) onSelectMotion(id);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
   // ─── Motions: adiantar, atrasar, aparar ────────────────────────────
 
   /** Inícios das palavras no vídeo final: motions costumam nascer numa palavra */
@@ -933,6 +1000,9 @@ export const Timeline: React.FC<TimelineProps> = ({
   ) => {
     if (e.button !== 0) return;
     if (tool === "blade") return bladeItem(e, `motion:${m.id}`);
+    if (mode === "move" && inGroup(`motion:${m.id}`)) {
+      return startGroupDrag(e, `motion:${m.id}`, outputStart, outputStart + m.durationSeconds);
+    }
     e.preventDefault();
     e.stopPropagation();
     onSelectMotion(m.id);
@@ -1463,7 +1533,10 @@ export const Timeline: React.FC<TimelineProps> = ({
           </button>
         )}
         {multiSelection && selectionCount(multiSelection) > 0 && (
-          <span className="tl-multi">
+          <span
+            className="tl-multi"
+            title="Arraste um dos itens para mover todos juntos (motions, overlays, textos e áudio; trechos de vídeo e legenda ficam)"
+          >
             <strong>{selectionCount(multiSelection)}</strong>&nbsp;selecionado(s)
             {multiSelection.segments.length > 0 && multiSelection.segments.length >= segments.length && (
               <span className="tl-multi-note" title="O vídeo precisa de ao menos um trecho">

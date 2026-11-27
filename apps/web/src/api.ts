@@ -56,10 +56,12 @@ async function json<T>(res: Response): Promise<T> {
 export const listProjects = () =>
   fetch("/api/projects").then((r) => json<ProjectSummary[]>(r));
 
-export const uploadProject = (files: File[], briefing = "") => {
+/** ai=false: projeto em branco (clipes em sequência, sem a análise automática da IA) */
+export const uploadProject = (files: File[], briefing = "", ai = true) => {
   const fd = new FormData();
   for (const f of files) fd.append("videos", f);
   if (briefing) fd.append("briefing", briefing);
+  if (!ai) fd.append("ai", "off");
   return fetch("/api/projects", { method: "POST", body: fd }).then((r) =>
     json<Recipe>(r)
   );

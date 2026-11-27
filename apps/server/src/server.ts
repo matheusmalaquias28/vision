@@ -127,8 +127,9 @@ app.post("/api/projects", upload.array("videos", 20), async (req, res, next) => 
       req.body.id as string | undefined,
       (req.body.briefing as string | undefined) ?? ""
     );
-    // transcrição, cortes e motions já começam no servidor (tudo entra como sugestão)
-    void startAutoAnalysis(recipe.projectId);
+    // transcrição, cortes e motions já começam no servidor (tudo entra como sugestão);
+    // projeto em branco (ai=off) abre só com os clipes em sequência, a edição é toda do operador
+    if (req.body.ai !== "off") void startAutoAnalysis(recipe.projectId);
     void recordWork({ kind: "start", userId: req.user?.id ?? null, userName: req.user?.name ?? null, projectId: recipe.projectId });
     res.json(recipe);
   } catch (err) {

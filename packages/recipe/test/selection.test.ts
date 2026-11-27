@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { motionOutputStart } from "../src/motions";
 import { parseRecipe } from "../src/schema";
 import {
   deleteTimelineItems,
   mergeSelections,
+  moveTimelineItems,
   selectionCount,
   selectionFromKeys,
   selectionHas,
@@ -77,4 +79,53 @@ describe("seleção de vários itens na timeline", () => {
     expect(out.timeline.segments).toHaveLength(2);
     expect(out.motions.map((m) => m.id)).toEqual(["m1"]);
   });
+
+  it("arrasto em grupo: motions, overlays e áudio andam juntos; trecho e legenda ficam", () => {
+    const base = recipe();
+    const r = { ...base, overlays: [{ ...ov("o1", 4, 6) }] };
+    const out = moveTimelineItems(r, selectionFromKeys(["motion:m1", "audio:a1", "overlay:o1", "segment:seg_01", "caption:cap_01"]), 1.5);
+    expect(motionOutputStart(out.timeline.segments, out.motions[0])).toBeCloseTo(3.5);
+    expect(out.motions[1]).toBe(r.motions[1]); // fora da seleção
+    expect(out.audioClips.find((c) => c.id === "a1")!.start).toBe(3.5);
+    expect(out.audioClips.find((c) => c.id === "a2")!.start).toBe(0);
+    expect(out.overlays[0]).toMatchObject({ start: 5.5, end: 7.5 });
+    expect(out.timeline.segments).toBe(r.timeline.segments);
+    expect(out.captions).toBe(r.captions);
+  });
+
+  it("o motion que cruza um corte passa a ancorar no outro trecho do bruto", () => {
+    // seg_01 = bruto 0–10 (saída 0–10); seg_02 = bruto 12–30 (saída 10–28)
+    const out = moveTimelineItems(recipe(), selectionFromKeys(["motion:m1", "motion:m2"]), 9);
+    expect(out.motions[0]).toMatchObject({ sourceTime: 13 }); // saída 11 → bruto 13
+    expect(motionOutputStart(out.timeline.segments, out.motions[1])).toBeCloseTo(15);
+  });
+
+  it("o grupo para inteiro na borda (as distâncias entre os itens não mudam)", () => {
+    const r = recipe();
+    const back = moveTimelineItems(r, selectionFromKeys(["motion:m2", "audio:a1"]), -10);
+    // a1 começa em 2: o grupo só pode voltar 2 s
+    expect(back.audioClips.find((c) => c.id === "a1")!.start).toBe(0);
+    expect(motionOutputStart(back.timeline.segments, back.motions[1])).toBeCloseTo(4);
+    const fwd2 = moveTimelineItems({ ...r, overlays: [ov("o1", 20, 26)] }, selectionFromKeys(["overlay:o1", "audio:a1"]), 100);
+    expect(fwd2.overlays[0]).toMatchObject({ start: 22, end: 28 }); // vídeo tem 28 s
+    expect(fwd2.audioClips.find((c) => c.id === "a1")!.start).toBe(4);
+  });
+
+  it("só trechos e legendas: nada muda", () => {
+    const r = recipe();
+    expect(moveTimelineItems(r, selectionFromKeys(["segment:seg_01", "caption:cap_01"]), 3)).toBe(r);
+  });
 });
+
+function ov(id: string, start: number, end: number) {
+  return parseRecipe({
+    version: 2,
+    projectId: "t",
+    createdAt: "2026-10-01T00:00:00Z",
+    sources: [{ id: "src_01", file: "media/a.mp4", durationInSeconds: 30, width: 1080, height: 1920, fps: 30 }],
+    timeline: { segments: [{ id: "seg_01", sourceId: "src_01", sourceStart: 0, sourceEnd: 30 }] },
+    captions: { blocks: [] },
+    overlays: [{ id, kind: "image", file: "media/x.png", start, end }],
+    render: { width: 1080, height: 1920, fps: 30 },
+  }).overlays[0];
+}

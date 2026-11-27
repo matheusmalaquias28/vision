@@ -202,10 +202,11 @@ const Workspace: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
     }
   };
 
-  const createDemand = async () => {
+  /** ai=false: projeto em branco — os clipes entram em sequência e a IA não monta nada */
+  const createDemand = async (ai = true) => {
     if (clips.length === 0) return;
     const brief = briefing.trim();
-    const ok = await launch(() => uploadProject(clips.map((c) => c.file), brief));
+    const ok = await launch(() => uploadProject(clips.map((c) => c.file), brief, ai));
     if (ok) {
       setClips([]);
       setBriefing("");
@@ -407,6 +408,7 @@ const Workspace: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
           <h2>Projeto avulso</h2>
           <p className="lede">
             Fora do fluxo do War. Suba os clipes brutos: a IA já transcreve e sugere cortes e motions (com o briefing, se houver).
+            Em branco, os clipes entram em sequência e a edição fica toda com você (as etapas de IA continuam no editor, se quiser).
           </p>
           <div className="demand-form">
             <ClipDropzone
@@ -429,13 +431,21 @@ const Workspace: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
             <button
               className="primary btn-block"
               disabled={clips.length === 0 || status !== null}
-              onClick={createDemand}
+              onClick={() => createDemand()}
             >
               {status
                 ? `${status}…`
                 : clips.length > 1
                   ? `Criar projeto com ${clips.length} clipes`
                   : "Criar projeto"}
+            </button>
+            <button
+              className="btn-block"
+              disabled={clips.length === 0 || status !== null}
+              title="Sem transcrição, cortes, motions, imagens nem música automáticos: a timeline começa só com os clipes"
+              onClick={() => createDemand(false)}
+            >
+              Criar em branco (sem IA)
             </button>
           </div>
         </section>

@@ -231,7 +231,8 @@ e é planejado DEPOIS dos cortes, sobre o vídeo final.
   variação, apagar só fora de uso (apagada segue contando no teto;
   `MAGNIFIC_MAX_PER_PROJECT`, padrão 12).
 - Análise automática (`creative/autoAnalyze.ts`): subir os brutos (demanda ou
-  avulso) dispara no servidor transcrição → cortes aplicados (com a IA das
+  avulso; "Criar em branco (sem IA)" nos Projetos manda `ai=off` e pula,
+  a timeline começa só com os clipes em sequência) dispara no servidor transcrição → cortes aplicados (com a IA das
   retomadas) + legenda reagrupada → plano de motions → 2 imagens (motions e
   imagens pendentes), em fila (1 projeto por vez). Andamento em
   `analysis.json` do projeto (`GET /api/projects/:id/analysis`; também em cada
@@ -340,6 +341,11 @@ e é planejado DEPOIS dos cortes, sobre o vídeo final.
   exclusiva entre trecho/áudio/overlay/motion. Dividir (menu e lâmina C) vale
   para TODO item: trecho, áudio, overlay/texto, motion (o 2º pedaço ancora no
   corte) e bloco de legenda (cada palavra vai para o lado do meio dela).
+- Vários itens (retângulo no fundo vazio ou Shift/Ctrl+clique,
+  `selection.ts`): Delete/menu agem em todos; arrastar um deles leva o grupo
+  (`moveTimelineItems`: motions, overlays/textos e áudio andam a mesma
+  distância, o grupo para inteiro na borda; trechos e legendas ficam; um
+  Ctrl+Z desfaz). Clique sem arrastar num item do grupo seleciona só ele.
 - Entrada e saída (`ElementAnimSchema`: efeito da biblioteca fechada
   `ANIM_EFFECTS` + duração + curva `EASINGS`; contas em `animations.ts`,
   `animAt`): `enter`/`exit` no trecho de vídeo (aba Mídia ao clicar no
