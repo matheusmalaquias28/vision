@@ -13,6 +13,7 @@ import type { AudioClip, Motion, Recipe } from "./schema";
  */
 
 export type SfxStyleId =
+  | "click"
   | "pop"
   | "ding"
   | "whooshFast"
@@ -34,9 +35,13 @@ interface SfxStyle {
   volume: number;
   /** Começa antes do motion (whoosh "puxa" a entrada) */
   lead: number;
+  /** Biblioteca sem nenhum som do estilo: usa os deste */
+  fallback?: SfxStyleId;
 }
 
 export const SFX_STYLES: Record<SfxStyleId, SfxStyle> = {
+  // o "Click" seco da biblioteca (o clique dura ~0,2 s), sempre o mesmo
+  click: { label: "Click", patterns: [/^click$/i], maxSeconds: 0.5, volume: 0.5, lead: 0, fallback: "pop" },
   pop: { label: "Clique / pop", patterns: [/^click moderno/i, /^sfx- ?ui/i, /^click to whoosh/i, /^mouse clicks/i, /^click\b/i], maxSeconds: 1, volume: 0.5, lead: 0 },
   ding: { label: "Plim / acerto", patterns: [/^plin\b/i, /^correto moderno/i], maxSeconds: 1.6, volume: 0.45, lead: 0 },
   whooshFast: { label: "Whoosh rápido", patterns: [/^fast woosh/i, /^swoosh 0\d/i, /^swoosh( \d)?$/i, /^transition woosh/i, /^woosh 1$/i], maxSeconds: 0.8, volume: 0.5, lead: 0.05 },
@@ -56,8 +61,9 @@ export function sfxStyleFor(m: Motion): SfxStyleId | null {
   if (m.group === PUNCH_IN_GROUP) return null;
   const p = m.params as Record<string, unknown>;
   switch (m.kind) {
+    // palavra-chave: o Click em todas as variantes (pedido do operador)
     case "keyword":
-      return p.variant === "slide" ? "whooshFast" : p.variant === "underline" || p.variant === "marker" ? "pencil" : "pop";
+      return "click";
     case "kinetic":
       return "whooshFast";
     case "annotation":
@@ -114,7 +120,9 @@ function stableIndex(id: string, n: number): number {
 export function pickMotionSfx(m: Motion, assets: Asset[]): Asset | null {
   const style = sfxStyleFor(m);
   if (!style) return null;
-  const list = sfxForStyle(style, assets);
+  let list = sfxForStyle(style, assets);
+  const fallback = SFX_STYLES[style].fallback;
+  if (list.length === 0 && fallback) list = sfxForStyle(fallback, assets);
   return list.length ? list[stableIndex(m.id, list.length)] : null;
 }
 

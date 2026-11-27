@@ -65,8 +65,9 @@ function recipe(motions: Motion[], segments = [{ id: "seg_01", sourceId: "src_01
 
 describe("som dos motions", () => {
   it("estilo pelo tipo e variante; zoom suave e zooms nos cortes ficam sem som", () => {
-    expect(sfxStyleFor(motion("a", "keyword", 1, { text: "OI" }))).toBe("pop");
-    expect(sfxStyleFor(motion("a", "keyword", 1, { text: "OI", variant: "slide" }))).toBe("whooshFast");
+    expect(sfxStyleFor(motion("a", "keyword", 1, { text: "OI" }))).toBe("click");
+    expect(sfxStyleFor(motion("a", "keyword", 1, { text: "OI", variant: "slide" }))).toBe("click");
+    expect(sfxStyleFor(motion("a", "keyword", 1, { text: "OI", variant: "marker" }))).toBe("click");
     expect(sfxStyleFor(motion("a", "statement", 1, { text: "Clica", variant: "cta" }))).toBe("ding");
     expect(sfxStyleFor(motion("a", "zoom", 1, { style: "punch" }))).toBe("impact");
     expect(sfxStyleFor(motion("a", "zoom", 1, { style: "smooth" }))).toBeNull();
@@ -138,6 +139,16 @@ describe("som dos motions", () => {
     const noSound = removeMotionSfx(r0, "k");
     const later = { ...noSound, motions: noSound.motions.map((m) => (m.id === "k" ? { ...m, durationSeconds: 3 } : m)) };
     expect(motionSfxClip(applyMotionSfxRules(noSound, later, LIB), "k")).toBeNull();
+  });
+
+  it("palavra-chave usa o Click da biblioteca; sem ele, um dos cliques", () => {
+    const withClick = [...LIB, asset("Click", 0.43), asset("Mouse Clicks", 1.2)];
+    for (const id of ["k1", "k2", "k3", "k4"]) {
+      const r = attachMotionSfx(recipe([motion(id, "keyword", 10, { text: "OI" })]), [id], withClick);
+      expect(motionSfxClip(r, id)).toMatchObject({ assetId: "sfx_click", duration: 0.43 });
+    }
+    const r = attachMotionSfx(recipe([motion("k", "keyword", 10, { text: "OI" })]), ["k"], LIB);
+    expect(motionSfxClip(r, "k")).toMatchObject({ assetId: "sfx_click-moderno" });
   });
 
   it("trocar o som mantém início e volume ajustados", () => {
