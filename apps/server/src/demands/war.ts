@@ -262,11 +262,30 @@ async function handleStatusEvent(body: Json) {
 }
 
 /** Processa um webhook do War. Arte e vídeo usam o mesmo endpoint: só vídeo entra. */
+/** Demandas apagadas no Vision (ids do War): o webhook não as recria */
+const DELETED_DEMANDS_KEY = "deleted-demands";
+
+export async function deletedDemandIds(): Promise<string[]> {
+  return (await getStore().getSetting<string[]>(DELETED_DEMANDS_KEY)) ?? [];
+}
+
+export async function markDemandDeleted(id: string): Promise<void> {
+  const ids = await deletedDemandIds();
+  if (!ids.includes(id)) await getStore().setSetting(DELETED_DEMANDS_KEY, [...ids, id]);
+}
+
 export async function handleWarWebhook(payload: unknown) {
   const items = (Array.isArray(payload) ? payload : [payload]) as Json[];
   const result = { processed: 0, ignored: 0 };
+  const deleted = new Set(await deletedDemandIds());
   for (const body of items) {
     if (!body || typeof body !== "object" || body.tipo !== "video") {
+      result.ignored++;
+      continue;
+    }
+    // apagada no Vision por um admin: status, nota ou reenvio do War não a trazem de volta
+    const id = str(body.id);
+    if (id && deleted.has(id)) {
       result.ignored++;
       continue;
     }

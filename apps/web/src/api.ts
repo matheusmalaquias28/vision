@@ -491,6 +491,12 @@ export const getDemand = (id: string) =>
 export const setDemandStatus = (id: string, status: string) =>
   postJson(`/api/demands/${encodeURIComponent(id)}/status`, { status }).then((r) => json<Demand>(r));
 
+/** Só admin/superadmin: apaga a demanda do Vision com os projetos dela (o War não muda) */
+export const deleteDemand = (id: string) =>
+  fetch(`/api/demands/${encodeURIComponent(id)}`, { method: "DELETE" }).then((r) =>
+    json<{ ok: true; projects: number }>(r)
+  );
+
 export const resyncDemand = (id: string) =>
   postJson(`/api/demands/${encodeURIComponent(id)}/resync`).then((r) => json<Demand>(r));
 

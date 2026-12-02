@@ -31,6 +31,8 @@ export interface DemandStore {
   listDemands(filter?: { clientId?: string }): Promise<Demand[]>;
   getDemand(id: string): Promise<Demand | null>;
   upsertDemand(d: Demand): Promise<void>;
+  /** Apaga a demanda com os vídeos, o histórico e as notificações dela */
+  deleteDemand(id: string): Promise<void>;
   listVideos(demandId?: string): Promise<DemandVideo[]>;
   findVideoByProject(projectId: string): Promise<DemandVideo | null>;
   upsertVideo(v: DemandVideo): Promise<void>;
@@ -134,6 +136,14 @@ class LocalStore implements DemandStore {
   }
   async upsertDemand(d: Demand) {
     this.put(this.data.demands, d, (x) => x.id === d.id);
+  }
+  async deleteDemand(id: string) {
+    const data = this.data;
+    data.demands = data.demands.filter((d) => d.id !== id);
+    data.videos = data.videos.filter((v) => v.demandId !== id);
+    data.events = data.events.filter((e) => e.demandId !== id);
+    if (data.notifications) data.notifications = data.notifications.filter((n) => n.demandId !== id);
+    this.save();
   }
   async listVideos(demandId?: string) {
     return this.data.videos
@@ -310,6 +320,23 @@ class PgStore implements DemandStore {
   }
   upsertDemand(d: Demand) {
     return this.upsert("demands", d, ["id"]);
+  }
+  async deleteDemand(id: string) {
+    const client = await this.pool.connect();
+    try {
+      await client.query("begin");
+      // eventos e notificações não têm chave estrangeira; os vídeos têm cascade, mas saem explícitos
+      await client.query("delete from vision.demand_events where demand_id = $1", [id]);
+      await client.query("delete from vision.notifications where demand_id = $1", [id]);
+      await client.query("delete from vision.demand_videos where demand_id = $1", [id]);
+      await client.query("delete from vision.demands where id = $1", [id]);
+      await client.query("commit");
+    } catch (err) {
+      await client.query("rollback").catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
   }
   listVideos(demandId?: string) {
     return demandId

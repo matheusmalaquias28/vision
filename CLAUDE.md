@@ -391,6 +391,12 @@ e é planejado DEPOIS dos cortes, sobre o vídeo final.
   `UPLOAD_LIMITS` no navegador e `checkClipUpload` na rota) e o briefing do
   War editável. O editado vai só para `recipe.briefing` desse projeto; a
   demanda e o War não mudam.
+- Apagar demanda (lixeira no topo da demanda, SÓ admin/superadmin;
+  `DELETE /api/demands/:id`, 403 para editor): apaga demanda, vídeos,
+  eventos, notificações (`store.deleteDemand`) e as pastas dos projetos dela.
+  Recusa com 409 enquanto um vídeo baixa, analisa ou renderiza. O War não é
+  avisado; o id vai para o setting `deleted-demands` e `handleWarWebhook`
+  ignora qualquer payload com ele (status/nota/reenvio não ressuscitam).
 - "Recomeçar" (vídeo que já tem projeto): modal de confirmação → o mesmo
   `StartVideoPanel` com o briefing da demanda → `restart=1` na rota do
   projeto. O servidor cria o novo e só então apaga a pasta do antigo

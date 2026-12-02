@@ -364,6 +364,7 @@ const Workspace: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
               demandId={route.id}
               statuses={board?.statuses ?? []}
               busy={status}
+              canDelete={me?.role === "superadmin" || me?.role === "admin"}
               onClose={() => go("#/demandas")}
               onChanged={refreshBoard}
               onOpenClient={(id) => go(`#/clientes/${encodeURIComponent(id)}`)}

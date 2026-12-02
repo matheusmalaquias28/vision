@@ -18,6 +18,7 @@ import {
   changeStatus,
   checkSecret,
   handleWarWebhook,
+  markDemandDeleted,
   resendNote,
   warStatuses,
   webhookSecret,
@@ -243,6 +244,58 @@ demandsRouter.get(
       client: client && { ...client, raw: undefined },
       events: events.map((e) => ({ ...e, payload: undefined })).reverse(),
     });
+  })
+);
+
+/**
+ * Apagar demanda (só admin e superadmin): some do Vision com os vídeos, o
+ * histórico, as notificações e os projetos de edição dela (brutos, timeline e
+ * renders). O War não é avisado (entrada nunca dispara saída) e o webhook passa
+ * a ignorar o id, para ela não voltar no próximo status ou nota. Recusa
+ * enquanto um vídeo dela está sendo baixado, analisado ou renderizado.
+ */
+demandsRouter.delete(
+  "/api/demands/:id",
+  wrap(async (req, res) => {
+    if (req.user?.role !== "superadmin" && req.user?.role !== "admin") {
+      res.status(403).json({ error: "só admin pode apagar demanda" });
+      return;
+    }
+    const store = getStore();
+    const demand = await store.getDemand(String(req.params.id));
+    if (!demand) {
+      res.status(404).json({ error: "demanda não encontrada" });
+      return;
+    }
+    const videos = await store.listVideos(demand.id);
+    const busy = videos.find(
+      (v) =>
+        v.auto?.status === "downloading" ||
+        (v.projectId && (isAnalyzing(v.projectId) || isRendering(v.projectId)))
+    );
+    if (busy) {
+      const what =
+        busy.auto?.status === "downloading"
+          ? "o download dos brutos"
+          : isAnalyzing(busy.projectId!)
+            ? "a análise da IA"
+            : "o render";
+      res.status(409).json({ error: `espere ${what} do vídeo ${pad2(busy.index)} terminar para apagar` });
+      return;
+    }
+    await markDemandDeleted(demand.id);
+    await store.deleteDemand(demand.id);
+    const projects = videos.map((v) => v.projectId).filter((p): p is string => Boolean(p));
+    for (const p of projects) {
+      try {
+        fs.rmSync(projectDir(p), { recursive: true, force: true, maxRetries: 3 });
+      } catch (err) {
+        // arquivo preso (Windows) não derruba a exclusão; a limpeza (retention) pega depois
+        console.warn(`Apagar demanda: não deu para apagar ${p}:`, err instanceof Error ? err.message : err);
+      }
+    }
+    console.log(`Demanda ${demand.id} ("${demand.title}") apagada por ${req.user?.name}: ${projects.length} projeto(s)`);
+    res.json({ ok: true, projects: projects.length });
   })
 );
 

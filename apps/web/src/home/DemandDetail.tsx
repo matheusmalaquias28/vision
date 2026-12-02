@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import {
   getDemand,
   markNotificationsRead,
+  deleteDemand,
   prepareDemandVideo,
   resyncDemand,
   setDemandStatus,
@@ -23,6 +24,8 @@ interface DemandDetailProps {
   statuses: string[];
   /** busy = criando projeto/subindo brutos fora daqui */
   busy: string | null;
+  /** admin/superadmin: mostra "Apagar demanda" */
+  canDelete?: boolean;
   onClose: () => void;
   onChanged: () => void;
   onOpenClient: (id: string) => void;
@@ -46,6 +49,53 @@ const ExtLink: React.FC<{ href: string | null; children: React.ReactNode; classN
       {children}
       <Icon name="external" size={12} />
     </a>
+  );
+};
+
+/** Confirmação de apagar a demanda inteira (só admin): some do Vision com os projetos */
+const DeleteDemandDialog: React.FC<{
+  demand: Demand;
+  deleting: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}> = ({ demand, deleting, onCancel, onConfirm }) => {
+  const projects = demand.videos.filter((v) => v.projectId).length;
+  return createPortal(
+    <div className="modal-scrim confirm-scrim" onMouseDown={(e) => e.target === e.currentTarget && !deleting && onCancel()}>
+      <div
+        className="confirm-modal"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="delete-demand-title"
+        aria-describedby="delete-demand-desc"
+      >
+        <span className="confirm-modal-icon">
+          <Icon name="trash" size={18} />
+        </span>
+        <h3 id="delete-demand-title">Apagar a demanda “{demand.title || "Sem título"}”?</h3>
+        <p id="delete-demand-desc">
+          Ela some do Vision com os vídeos, a conversa e o histórico
+          {projects > 0
+            ? `, e ${projects === 1 ? "o projeto de edição" : `os ${projects} projetos de edição`} (brutos, timeline e renders) também ${projects === 1 ? "é apagado" : "são apagados"}`
+            : ""}
+          . Não dá para desfazer.
+        </p>
+        <p className="confirm-modal-note">
+          No War nada muda, e novas atualizações dela no War não trazem a demanda de volta. Arquivos já entregues no
+          Drive ficam lá.
+        </p>
+        <div className="confirm-modal-actions">
+          <button className="sm ghost" autoFocus disabled={deleting} onClick={onCancel}>
+            Cancelar
+          </button>
+          <button className="sm danger" disabled={deleting} onClick={onConfirm}>
+            <Icon name="trash" size={13} />
+            {deleting ? "Apagando…" : "Apagar demanda"}
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body
   );
 };
 
@@ -290,6 +340,7 @@ export const DemandDetail: React.FC<DemandDetailProps> = ({
   demandId,
   statuses,
   busy,
+  canDelete = false,
   onClose,
   onChanged,
   onOpenClient,
@@ -303,6 +354,25 @@ export const DemandDetail: React.FC<DemandDetailProps> = ({
   const [starting, setStarting] = useState<{ index: number; files: File[]; restart: boolean } | null>(null);
   /** vídeo com a confirmação de recomeçar aberta */
   const [confirmRestart, setConfirmRestart] = useState<DemandVideo | null>(null);
+  /** confirmação de apagar a demanda aberta; deleting = pedido em andamento */
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  const removeDemand = async () => {
+    setDeleting(true);
+    setError(null);
+    try {
+      await deleteDemand(demandId);
+      setConfirmDelete(false);
+      onChanged();
+      onClose();
+    } catch (e) {
+      setConfirmDelete(false);
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const load = () =>
     getDemand(demandId)
@@ -323,14 +393,16 @@ export const DemandDetail: React.FC<DemandDetailProps> = ({
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       // Esc fecha primeiro a confirmação, depois o painel de começar (enviando, nada fecha)
-      if (confirmRestart) setConfirmRestart(null);
+      if (confirmDelete) {
+        if (!deleting) setConfirmDelete(false);
+      } else if (confirmRestart) setConfirmRestart(null);
       else if (starting) {
         if (busy === null) setStarting(null);
       } else onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, starting, busy, confirmRestart]);
+  }, [onClose, starting, busy, confirmRestart, confirmDelete, deleting]);
 
   const changeStatus = async (status: string, resync = false) => {
     setSaving(true);
@@ -376,6 +448,24 @@ export const DemandDetail: React.FC<DemandDetailProps> = ({
                 </div>
                 <h2>{d.title || "Sem título"}</h2>
               </div>
+              {canDelete && (
+                <button
+                  className="icon ghost dmodal-close dmodal-delete"
+                  title="Apagar demanda"
+                  aria-label="Apagar demanda"
+                  onClick={() => setConfirmDelete(true)}
+                >
+                  <Icon name="trash" size={16} />
+                </button>
+              )}
+              {confirmDelete && (
+                <DeleteDemandDialog
+                  demand={d}
+                  deleting={deleting}
+                  onCancel={() => setConfirmDelete(false)}
+                  onConfirm={removeDemand}
+                />
+              )}
               <button className="icon ghost dmodal-close" title="Fechar (Esc)" onClick={onClose}>
                 <Icon name="x" size={18} />
               </button>
