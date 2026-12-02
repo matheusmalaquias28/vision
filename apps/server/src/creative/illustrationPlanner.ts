@@ -26,7 +26,7 @@ import { formatTranscript, model } from "./planner";
 /**
  * Imagens ilustrativas: a análise (Analisar e aplicar / automática) gera 2 uma
  * vez por projeto; o botão "Sugerir imagens" gera mais. Fora do plano de
- * motions porque cada imagem gasta crédito na Magnific. Uma chamada de IA
+ * motions porque cada imagem gasta crédito na OpenAI. Uma chamada de IA
  * escolhe os pontos-chave da fala e descreve o que desenhar; o código ancora,
  * valida (máx. 3, ≥ 8 s, camadas livres) e gera as imagens em paralelo. Tudo
  * entra como sugestão pendente, já com a imagem, para o operador ver no

@@ -800,7 +800,7 @@ export const Editor: React.FC<EditorProps> = ({
   const autoStep =
     busy === "auto" ? ({ Transcrevendo: 1, Cortando: 2, "Planejando motions": 3 } as Record<string, number>)[serverStage ?? ""] ?? 0 : 0;
 
-  // ── Ilustrações (Magnific): imagem só por botão (gasta crédito), gravada no motion ──
+  // ── Ilustrações (OpenAI): imagem só por botão (gasta crédito), gravada no motion ──
   const [illustrations, setIllustrations] = useState<Record<string, IllustrationJob>>({});
   const [illustrationReport, setIllustrationReport] = useState<IllustrationReport | null>(null);
   /** Sobe a cada imagem gerada: a galeria do painel recarrega */

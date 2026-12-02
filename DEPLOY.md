@@ -144,7 +144,7 @@ chmod 600 .env
 | Variável | Valor |
 |---|---|
 | `OPENAI_API_KEY` | chave **só deste servidor**, com limite de gasto mensal na OpenAI |
-| `MAGNIFIC_API_KEY` | opcional: gera as ilustrações (cada imagem nova gasta crédito; teto de 12 por projeto) |
+| `ILLUSTRATION_QUALITY` | opcional: qualidade das ilustrações (gpt-image-2 pela `OPENAI_API_KEY`; low/medium/high, padrão medium; teto de 12 por projeto) |
 | `VISION_DATABASE_URL` | URL do passo 5 |
 | `VISION_SESSION_SECRET` | assina as sessões de login; gere com `openssl rand -hex 32` |
 | `DEMANDAS_WEBHOOK_SECRET` | o **mesmo** segredo configurado no War |

@@ -83,7 +83,7 @@ export const IllustrationGallery: React.FC<{
   };
 
   if (list && !list.enabled && list.items.length === 0) {
-    return <p className="prop-hint">Geração de imagens desligada: falta MAGNIFIC_API_KEY no .env do servidor.</p>;
+    return <p className="prop-hint">Geração de imagens desligada: falta OPENAI_API_KEY no .env do servidor.</p>;
   }
   const full = list ? list.generated >= list.limit : false;
 

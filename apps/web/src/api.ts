@@ -221,7 +221,7 @@ export const extractAudioApi = (id: string, file: string) =>
     body: JSON.stringify({ file }),
   }).then((r) => json<{ file: string; durationSeconds: number }>(r));
 
-/** Ilustração (Magnific, 1:1 em 1K): gera a imagem e devolve o caminho; fresh = outra para a mesma descrição */
+/** Ilustração (OpenAI gpt-image-2, 1:1 em 1K): gera a imagem e devolve o caminho; fresh = outra para a mesma descrição */
 export const generateIllustrationApi = (id: string, subject: string, fresh = false) =>
   fetch(`/api/projects/${id}/illustrations`, {
     method: "POST",
@@ -255,7 +255,7 @@ export interface IllustrationReport {
   seconds: number;
 }
 
-/** IA escolhe 2–3 pontos-chave e gera as imagens (Magnific); entram como sugestão */
+/** IA escolhe 2–3 pontos-chave e gera as imagens (OpenAI); entram como sugestão */
 export const suggestIllustrationsApi = (id: string, instructions = "") =>
   fetch(`/api/projects/${id}/illustrations/suggest`, {
     method: "POST",

@@ -251,7 +251,7 @@ app.post("/api/projects/:id/color/auto", async (req, res, next) => {
 app.post("/api/projects/:id/illustrations/suggest", async (req, res, next) => {
   try {
     if (!illustrationsEnabled()) {
-      res.status(503).json({ error: "geração de imagens desligada: falta MAGNIFIC_API_KEY no .env" });
+      res.status(503).json({ error: "geração de imagens desligada: falta OPENAI_API_KEY no .env" });
       return;
     }
     const { recipe, report } = await suggestIllustrations(loadRecipe(req.params.id), {
@@ -287,7 +287,7 @@ app.delete("/api/projects/:id/illustrations", (req, res, next) => {
   }
 });
 
-// Ilustração (Magnific): gera a imagem e devolve o caminho; o editor grava no motion
+// Ilustração (OpenAI gpt-image-2): gera a imagem e devolve o caminho; o editor grava no motion
 app.post("/api/projects/:id/illustrations", async (req, res, next) => {
   try {
     loadRecipe(req.params.id); // projeto existe
@@ -297,7 +297,7 @@ app.post("/api/projects/:id/illustrations", async (req, res, next) => {
       return;
     }
     if (!illustrationsEnabled()) {
-      res.status(503).json({ error: "geração de imagens desligada: falta MAGNIFIC_API_KEY no .env" });
+      res.status(503).json({ error: "geração de imagens desligada: falta OPENAI_API_KEY no .env" });
       return;
     }
     res.json(await generateIllustration(req.params.id, subject, { fresh: req.body?.fresh === true }));

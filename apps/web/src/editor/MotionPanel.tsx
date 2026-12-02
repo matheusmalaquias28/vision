@@ -585,7 +585,7 @@ export const MotionPanel: React.FC<MotionPanelProps> = ({
 
 /**
  * Imagens ilustrativas: botão próprio, fora do Analisar e do Sugerir motions
- * (cada imagem gasta crédito na Magnific). Usa o mesmo pedido do campo acima.
+ * (cada imagem gasta crédito na OpenAI). Usa o mesmo pedido do campo acima.
  */
 const ImagesSection: React.FC<{
   recipe: Recipe;
@@ -612,7 +612,7 @@ const ImagesSection: React.FC<{
       <button
         className={askedInBriefing ? "primary" : ""}
         disabled={busy || disabled || !hasTranscript}
-        title={hasTranscript ? "Uma chamada de IA + até 3 imagens na Magnific (~20 s)" : "Transcreva o vídeo antes"}
+        title={hasTranscript ? "Uma chamada de IA + até 3 imagens na OpenAI (~20 s)" : "Transcreva o vídeo antes"}
         onClick={() => onSuggest(instructions)}
       >
         <Icon name="sparkles" size={14} />
@@ -690,7 +690,7 @@ const IllustrationImage: React.FC<{
           <button
             className={m.params.image ? "" : "primary"}
             disabled={busy || m.params.subject.trim().length < 2}
-            title="Magnific · Nano Banana Pro Flash, 1:1 em 1K, estilo colagem de papel. Gasta crédito a cada imagem nova."
+            title="OpenAI · gpt-image-2, 1:1 em 1K, estilo colagem de papel. Gasta crédito a cada imagem nova."
             onClick={() => onGenerate(Boolean(m.params.image))}
           >
             <Icon name="sparkles" size={13} />

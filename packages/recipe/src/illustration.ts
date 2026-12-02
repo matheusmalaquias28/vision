@@ -1,5 +1,5 @@
 /**
- * Ilustração gerada por IA de imagem (Magnific · Nano Banana Pro Flash): a IA
+ * Ilustração gerada por IA de imagem (OpenAI · gpt-image-2): a IA
  * do planner só descreve O QUE desenhar a partir de um ponto-chave da fala;
  * o estilo (colagem de papel, halftone, marca-texto) é fixo aqui, igual em
  * todo vídeo. Sempre 1:1 em 1K (cartão quadrado sobre o vídeo vertical).
@@ -10,6 +10,8 @@ export const MAX_ILLUSTRATIONS = 3;
 export const ILLUSTRATION_GAP_SECONDS = 8;
 export const ILLUSTRATION_ASPECT = "1:1";
 export const ILLUSTRATION_RESOLUTION = "1K";
+/** Tamanho pedido à API de imagens (1:1 em 1K) */
+export const ILLUSTRATION_SIZE = "1024x1024";
 /**
  * Fundo de tela cheia atrás da imagem (plano de fundo da biblioteca), para a
  * imagem não ficar por cima do rosto: toda ilustração nova nasce com ele; o

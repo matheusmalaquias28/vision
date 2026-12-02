@@ -22,7 +22,7 @@ import { mediaSrc } from "./media";
 import { AtPoint, dragProps } from "./Positioned";
 
 /**
- * Ilustração gerada (Magnific, colagem de papel): cartão de papel com borda
+ * Ilustração gerada (OpenAI, colagem de papel): cartão de papel com borda
  * rasgada, fita adesiva e sombra, que entra subindo com giro, flutua de leve
  * enquanto a imagem faz um Ken Burns lento e sai encolhendo. A borda rasgada
  * é sorteada pelo id do motion (estável entre preview e MP4).

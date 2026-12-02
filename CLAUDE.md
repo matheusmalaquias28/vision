@@ -194,16 +194,17 @@ e é planejado DEPOIS dos cortes, sobre o vídeo final.
   commit, no planner, ao abrir o projeto e antes do render; som segue o
   status da transição (sugestão → som pendente, só no preview).
 - Ilustração (`illustration.ts`, kind `illustration`): imagem gerada na
-  Magnific (Nano Banana Pro Flash), SEMPRE 1:1 em 1K, estilo colagem de papel
+  API de imagens da OpenAI (`gpt-image-2`, `ILLUSTRATION_MODEL`/`ILLUSTRATION_QUALITY`
+  trocam; padrão medium), SEMPRE 1:1 em 1K (1024×1024), estilo colagem de papel
   fixo em `illustrationPrompt` (a IA só descreve O QUE desenhar: slot text →
   `subject`). Máx. 3 por vídeo, ≥ 8 s entre elas. Geração em
-  `creative/illustrate.ts` (POST + polling, baixa a imagem para
+  `creative/illustrate.ts` (um POST, a imagem vem em base64 e vai para
   `assets/illus-<hash>`, cache por descrição em `illustrations.json`, teto de
   12 por projeto) via `POST /api/projects/:id/illustrations` ou
   `cli illustrate`. Fora do plano de motions (`getCandidateMotions` exclui;
   replanejar não apaga imagem pendente). `analyzeAndApply` (Analisar e
   aplicar + análise automática) gera 2 (`AUTO_IMAGES`) no fim, só se o
-  projeto ainda não tem nenhuma ilustração e com `MAGNIFIC_API_KEY`; falha
+  projeto ainda não tem nenhuma ilustração e com `OPENAI_API_KEY`; falha
   não derruba a análise. Mais imagens pelo botão "Sugerir imagens"
   (`creative/illustrationPlanner.ts`, `POST .../illustrations/suggest`:
   1 chamada de IA escolhe os pontos-chave → `compilePlan` +
@@ -229,7 +230,7 @@ e é planejado DEPOIS dos cortes, sobre o vídeo final.
   (`IllustrationGallery.tsx`; `GET/DELETE /api/projects/:id/illustrations`):
   reaproveitar sem gastar crédito (inserir no playhead, trocar na selecionada),
   variação, apagar só fora de uso (apagada segue contando no teto;
-  `MAGNIFIC_MAX_PER_PROJECT`, padrão 12).
+  `ILLUSTRATION_MAX_PER_PROJECT`, padrão 12).
 - Análise automática (`creative/autoAnalyze.ts`): subir os brutos (demanda ou
   avulso; "Criar em branco (sem IA)" nos Projetos manda `ai=off` e pula,
   a timeline começa só com os clipes em sequência) dispara no servidor transcrição → cortes aplicados (com a IA das

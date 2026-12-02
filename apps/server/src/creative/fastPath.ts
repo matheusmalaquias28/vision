@@ -27,7 +27,7 @@ export interface FastPathReport {
   videoSeconds: number;
   /** null = o briefing pediu só legenda (planner não rodou) */
   creative: CreativeReport | null;
-  /** null = não rodou (já tinha imagem, sem MAGNIFIC_API_KEY ou desligado) */
+  /** null = não rodou (já tinha imagem, sem OPENAI_API_KEY ou desligado) */
   images: { added: number; generated: number; errors: string[] } | null;
   /** Etapas puladas a pedido do briefing ("sem cortes", "só legenda") e o trecho que pediu */
   skipped: { cuts: boolean; creative: boolean; evidence: string[] };
@@ -83,7 +83,7 @@ export async function analyzeAndApply(
   const t3 = Date.now();
 
   // 4. imagens geradas a partir da fala, pendentes já com a imagem. Só uma vez
-  // por projeto (rodar de novo não gasta crédito) e só com a Magnific configurada
+  // por projeto (rodar de novo não gasta crédito) e só com a geração de imagens configurada
   let images: FastPathReport["images"] = null;
   const wantImages = brief.captionsOnly ? 0 : (opts.images ?? AUTO_IMAGES);
   if (wantImages > 0 && illustrationsEnabled() && !recipe.motions.some((m) => m.kind === "illustration")) {

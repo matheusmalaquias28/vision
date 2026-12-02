@@ -40,10 +40,10 @@ describe("botão Sugerir imagens", () => {
     );
   });
 
-  const prevKey = process.env.MAGNIFIC_API_KEY;
-  beforeAll(() => delete process.env.MAGNIFIC_API_KEY);
+  const prevKey = process.env.OPENAI_API_KEY;
+  beforeAll(() => delete process.env.OPENAI_API_KEY);
   afterAll(() => {
-    if (prevKey !== undefined) process.env.MAGNIFIC_API_KEY = prevKey;
+    if (prevKey !== undefined) process.env.OPENAI_API_KEY = prevKey;
   });
 
   it("sugestão entra mesmo se a imagem falhar (erro no relatório); sem transcrição, recusa", async () => {
@@ -51,7 +51,7 @@ describe("botão Sugerir imagens", () => {
       pick: async () => [pick(10, "martelo de juiz"), pick(40, "contrato assinado")],
     });
     expect(report).toMatchObject({ proposed: 2, added: 2, images: 0 });
-    expect(report.errors[0]).toMatch(/MAGNIFIC_API_KEY/);
+    expect(report.errors[0]).toMatch(/OPENAI_API_KEY/);
     expect(r.motions.filter((m) => m.kind === "illustration")).toHaveLength(2);
     await expect(suggestIllustrations(recipe(false), { pick: async () => [] })).rejects.toThrow(/Transcreva/);
   });

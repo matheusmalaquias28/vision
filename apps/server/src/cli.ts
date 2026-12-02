@@ -304,7 +304,7 @@ program
 
 program
   .command("illustrate")
-  .description("Gera a imagem de uma ilustração (Magnific, 1:1 em 1K, colagem de papel) nos assets do projeto")
+  .description("Gera a imagem de uma ilustração (OpenAI gpt-image-2, 1:1 em 1K, colagem de papel) nos assets do projeto")
   .argument("<projectId>")
   .argument("<assunto...>", "o que desenhar")
   .option("--fresh", "gera outra mesmo se a descrição já tiver imagem")
