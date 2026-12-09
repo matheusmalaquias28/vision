@@ -4,7 +4,7 @@ import { listAssets, uploadAsset, type MusicTrack } from "../api";
 import { inspectMediaFile } from "./mediaFiles";
 import { Prop, ScrubNumber, Section, Segmented, Select, Slider, Toggle } from "../ui/controls";
 import { AnimFields } from "./AnimFields";
-import { FramingFields } from "./FramingFields";
+import { FramingFields, MirrorField } from "./FramingFields";
 import { Icon } from "./Icon";
 
 /** Campos novos do overlay com valor neutro (uploads avulsos) */
@@ -269,11 +269,13 @@ export const OverlayPanel: React.FC<OverlayPanelProps> = ({
               />
             </Prop>
           ) : null}
-          {overlay.layout !== "sticker" && (
+          {overlay.layout !== "sticker" ? (
             <>
               <p className="prop-group">Enquadramento do clipe</p>
               <FramingFields value={overlay.framing} onChange={(framing) => patch({ framing })} />
             </>
+          ) : (
+            <MirrorField value={overlay.framing} onChange={(framing) => patch({ framing })} />
           )}
           {isSplitLayout(overlay.layout) && mainSource && (
             <>

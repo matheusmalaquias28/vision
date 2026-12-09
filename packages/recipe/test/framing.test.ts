@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activeSplitAt, FramingSchema, framingStyle, isNeutralFraming, isSplitLayout } from "../src/framing";
+import { activeSplitAt, FramingSchema, framingStyle, isNeutralFraming, isSplitLayout, mirrorStyle } from "../src/framing";
 import { parseRecipe } from "../src/schema";
 
 const overlay = (id: string, layout: string, start: number, end: number | null, kind = "video") => ({
@@ -33,6 +33,25 @@ describe("enquadramento", () => {
     expect(framingStyle({ x: 50, y: 20, zoom: 1.4 })).toEqual({ objectPosition: "50% 20%", transform: "scale(1.4)", transformOrigin: "50% 20%" });
     expect(isNeutralFraming(FramingSchema.parse({}))).toBe(true);
     expect(FramingSchema.safeParse({ y: 120 }).success).toBe(false);
+  });
+
+  it("espelhar vira pelo centro e esquerda/direita continua valendo para o que se vê", () => {
+    expect(FramingSchema.parse({}).mirror).toBeUndefined();
+    expect(isNeutralFraming({ x: 50, y: 50, zoom: 1, mirror: true })).toBe(false);
+    expect(isNeutralFraming({ x: 50, y: 50, zoom: 1, mirror: false })).toBe(true);
+    expect(framingStyle({ x: 50, y: 50, zoom: 1, mirror: true })).toEqual({
+      objectPosition: "50% 50%",
+      transform: "scaleX(-1)",
+      transformOrigin: "50% 50%",
+    });
+    // 0% = borda esquerda da imagem espelhada = borda direita da fonte
+    expect(framingStyle({ x: 0, y: 20, zoom: 1.5, mirror: true })).toEqual({
+      objectPosition: "100% 20%",
+      transform: "translateX(-100%) scaleX(-1) scale(1.5)",
+      transformOrigin: "100% 20%",
+    });
+    expect(mirrorStyle({ x: 50, y: 50, zoom: 1, mirror: true })).toEqual({ transform: "scaleX(-1)" });
+    expect(mirrorStyle(null)).toEqual({});
   });
 
   it("split de baixo põe o vídeo principal em cima; split de cima, embaixo — só durante o clipe", () => {

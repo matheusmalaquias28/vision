@@ -166,6 +166,10 @@ e é planejado DEPOIS dos cortes, sobre o vídeo final.
   overlay, na fonte (vídeo principal, vale em todos os trechos dela) e no
   trecho (`segment.framing`, vence o da fonte: `segmentFraming`; dividir/
   cortar leva para os dois pedaços). Painel do trecho (`SegmentPanel`).
+  Espelhar = `framing.mirror` (ausente = original; segue a mesma cascata):
+  `framingStyle` vira pelo centro e "esquerda/direita" vale para a imagem
+  espelhada; sticker (sem enquadramento) usa `mirrorStyle`. Centralizar
+  não desfaz o espelhar.
 - Extrair áudio (botão direito num trecho ou overlay de vídeo):
   `POST /api/projects/:id/extract-audio` (`pipeline/extractAudio.ts`, m4a em
   `assets/audio-<hash>`) → `withExtractedAudio`: clipe sfx alinhado e o

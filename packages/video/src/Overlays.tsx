@@ -12,6 +12,7 @@ import {
 } from "remotion";
 import {
   framingStyle,
+  mirrorStyle,
   outputDuration,
   type AnimCss,
   type Overlay,
@@ -104,7 +105,7 @@ const Media: React.FC<{ overlay: Overlay; fit: "cover" | "contain" }> = ({ overl
   const natural = fit === "contain";
   // cortada para caber (cover): o enquadramento escolhe o que aparece (subir/descer, zoom)
   const style: React.CSSProperties = natural
-    ? { width: "100%", height: "auto", display: "block" }
+    ? { width: "100%", height: "auto", display: "block", ...mirrorStyle(overlay.framing) }
     : { width: "100%", height: "100%", objectFit: fit, ...(fit === "cover" ? framingStyle(overlay.framing) : {}) };
   if (overlay.kind !== "video") return <Img src={src} style={style} />;
   // WebM da biblioteca tem canal alfa (personagens recortados, transições chroma)

@@ -15,6 +15,8 @@ export const FramingSchema = z.object({
   y: z.number().min(0).max(100).default(50),
   /** Aproximação dentro da área (1 = sem zoom) */
   zoom: z.number().min(1).max(3).default(1),
+  /** Espelha na horizontal (esquerda ↔ direita). Ausente = original */
+  mirror: z.boolean().optional(),
 });
 
 export type Framing = z.infer<typeof FramingSchema>;
@@ -22,7 +24,7 @@ export type Framing = z.infer<typeof FramingSchema>;
 export const NEUTRAL_FRAMING: Framing = { x: 50, y: 50, zoom: 1 };
 
 export function isNeutralFraming(f: Framing | null | undefined): boolean {
-  return !f || (Math.abs(f.x - 50) < 0.05 && Math.abs(f.y - 50) < 0.05 && Math.abs(f.zoom - 1) < 0.005);
+  return !f || (!f.mirror && Math.abs(f.x - 50) < 0.05 && Math.abs(f.y - 50) < 0.05 && Math.abs(f.zoom - 1) < 0.005);
 }
 
 /** Enquadramento efetivo de um trecho: o próprio, senão o da fonte */
@@ -33,15 +35,34 @@ export function segmentFraming(
   return segment.framing ?? source?.framing ?? null;
 }
 
-/** Estilo CSS do enquadramento para mídia com object-fit cover */
+/**
+ * Estilo CSS do enquadramento para mídia com object-fit cover.
+ * Espelhado: a imagem inteira vira de lado e "esquerda/direita" continua
+ * valendo para o que se vê (0% = borda esquerda da imagem espelhada).
+ */
 export function framingStyle(f: Framing | null | undefined): {
   objectPosition: string;
   transform?: string;
   transformOrigin: string;
 } {
   const g = f ?? NEUTRAL_FRAMING;
-  const at = `${g.x}% ${g.y}%`;
-  return { objectPosition: at, transform: g.zoom > 1.0005 ? `scale(${g.zoom})` : undefined, transformOrigin: at };
+  const zoom = g.zoom > 1.0005 ? `scale(${g.zoom})` : "";
+  if (!g.mirror) {
+    const at = `${g.x}% ${g.y}%`;
+    return { objectPosition: at, transform: zoom || undefined, transformOrigin: at };
+  }
+  // enquadra o lado oposto da fonte e vira pelo centro da caixa (com a
+  // origem em x%, o translate desfaz o deslocamento da virada)
+  const x = 100 - g.x;
+  const at = `${x}% ${g.y}%`;
+  const shift = 100 - 2 * x;
+  const flip = `${Math.abs(shift) > 0.0005 ? `translateX(${shift}%) ` : ""}scaleX(-1)`;
+  return { objectPosition: at, transform: zoom ? `${flip} ${zoom}` : flip, transformOrigin: at };
+}
+
+/** Só a virada, para mídia que não é cortada (sticker, contain) */
+export function mirrorStyle(f: Framing | null | undefined): { transform?: string } {
+  return f?.mirror ? { transform: "scaleX(-1)" } : {};
 }
 
 export const SPLIT_LAYOUTS = ["split-bottom", "split-top"] as const;
