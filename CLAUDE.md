@@ -386,6 +386,11 @@ e é planejado DEPOIS dos cortes, sobre o vídeo final.
   por `event`: demanda completa (sem event), `demanda.status`, `demanda.nota`.
   Só `tipo === "video"`. Saída para o War usa `x-api-key` (mesmo
   `DEMANDAS_WEBHOOK_SECRET`). Entrada NUNCA dispara saída (evita loop).
+  Payload só muda o campo que TRAZ (`demandFromPayload` em `warPayload.ts`):
+  ausente = mantém (status/nota/reenvio parcial nunca apagam título,
+  briefing, links de clipes do `raw` nem trocam o cliente); presente vazio =
+  apagado no War (ex. prazo). Status de demanda desconhecida cria um
+  esqueleto ("Sem título") que o payload completo preenche depois.
 - Cliente = `clientId` do War (estável); sem ele, `nome:<slug>`, migrado quando o
   id aparece. Demanda = `id` do War. Nota = `criadoEm` (identidade nos dois lados).
 - Uma `DemandVideo` por unidade de `quantidadeVideos`, ligada a um projeto;

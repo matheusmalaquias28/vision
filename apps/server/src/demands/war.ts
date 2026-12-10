@@ -4,6 +4,7 @@ import { getStore } from "./store";
 import { noteDueDate } from "./tracking";
 import { armFromDemand } from "./autoEdit";
 import { WAR_VIDEO_STATUSES, type Client, type Demand, type DemandNote } from "./types";
+import { demandFromPayload, iso, mergeNotes, payloadHasClient, str } from "./warPayload";
 
 /**
  * Integração com o War (war.scalecompany.com.br).
@@ -20,13 +21,6 @@ const UPDATED_BY = "Vision";
 
 type Json = Record<string, unknown>;
 
-const str = (v: unknown): string | null =>
-  typeof v === "string" && v.trim() !== "" ? v.trim() : null;
-
-const iso = (v: unknown): string | null => {
-  const s = str(v);
-  return s && !Number.isNaN(Date.parse(s)) ? new Date(s).toISOString() : null;
-};
 
 export function webhookSecret(): string | null {
   return str(process.env.DEMANDAS_WEBHOOK_SECRET);
@@ -106,48 +100,13 @@ async function handleDemand(body: Json) {
   const store = getStore();
   const id = str(body.id);
   if (!id) throw new Error("payload sem id da demanda");
-  const client = await upsertClientFrom(body);
-  const b = (body.briefing as Json | null) ?? {};
   const prev = await store.getDemand(id);
   const now = new Date().toISOString();
-  const status = str(body.status) ?? prev?.status ?? WAR_VIDEO_STATUSES[0];
-  const qty = Number(body.quantidadeVideos ?? b.quantidadeVideos ?? prev?.videoCount ?? 1);
-
-  const demand: Demand = {
-    id,
-    clientId: client.id,
-    clientName: str(body.clientName) ?? client.name,
-    title: str(body.titulo) ?? str(b.titulo) ?? prev?.title ?? "",
-    priority: str(body.prioridade) ?? str(b.prioridade) ?? null,
-    videoCount: Number.isFinite(qty) && qty > 0 ? Math.round(qty) : 1,
-    driveEditados: str(body.driveEditados) ?? str(b.driveEditados) ?? str(body.editados) ?? null,
-    driveMateriais: str(body.driveMateriais) ?? str(b.driveMateriais) ?? null,
-    briefing: str(body.briefingDescricao) ?? str(b.briefing) ?? "",
-    briefingText: str(body.briefingTexto),
-    instagram: str(body.instagramCliente) ?? str(b.instagramCliente) ?? client.instagram,
-    gestor: str(body.gestor),
-    solicitante: str(body.solicitante),
-    editor: str(body.webdesigner),
-    squad: str(body.squad),
-    categoria: str(body.categoria),
-    status,
-    dueDate: str(body.dueDate),
-    notas: Array.isArray(body.notas)
-      ? mergeNotes(prev?.notas ?? [], (body.notas as DemandNote[]).map((n) => ({ ...n, origem: n.origem ?? "war" })))
-      : (prev?.notas ?? []),
-    statusPermitidos: Array.isArray(body.statusPermitidos)
-      ? (body.statusPermitidos as string[])
-      : (prev?.statusPermitidos ?? []),
-    callbackUrl: str((body.callback as Json | undefined)?.url) ?? prev?.callbackUrl ?? null,
-    warCreatedAt: iso(body.createdAt) ?? prev?.warCreatedAt ?? null,
-    warUpdatedAt: iso(body.updatedAt),
-    statusChangedAt: iso(body.statusChangedAt) ?? prev?.statusChangedAt ?? null,
-    syncState: prev?.syncState ?? "ok",
-    syncError: prev?.syncError ?? null,
-    raw: body,
-    createdAt: prev?.createdAt ?? now,
-    updatedAt: now,
-  };
+  // payload sem cliente (status/nota de demanda que já existe) não troca o cliente
+  const client = !prev || payloadHasClient(body) ? await upsertClientFrom(body) : null;
+  // só o que o payload traz muda; o resto fica como estava (ver warPayload.ts)
+  const demand = demandFromPayload(prev, body, client, now);
+  const status = demand.status;
   await store.upsertDemand(demand);
   await ensureVideos(demand);
   await noteDueDate(prev, demand);
@@ -174,17 +133,6 @@ async function handleDemand(body: Json) {
     });
   }
   return demand;
-}
-
-/**
- * Junta as notas do War com as locais pela identidade criadoEm. O payload
- * completo do War traz só as notas dele: as do Vision que ele ainda não tem
- * (envio falhou) continuam aqui.
- */
-function mergeNotes(local: DemandNote[], incoming: DemandNote[]): DemandNote[] {
-  const byId = new Map(local.map((n) => [n.criadoEm, n]));
-  for (const n of incoming) byId.set(n.criadoEm, { ...byId.get(n.criadoEm), ...n });
-  return [...byId.values()].sort((a, b) => a.criadoEm.localeCompare(b.criadoEm));
 }
 
 async function handleNoteEvent(body: Json) {
