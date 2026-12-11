@@ -325,7 +325,7 @@ export const TranscriptPanel: React.FC<TranscriptPanelProps> = ({
       <div className="dock-body">
         {words.length === 0 ? (
           <p className="empty-hint">
-            Sem transcrição ainda. Use <strong>Transcrever</strong> na barra de cima: a fala vira
+            Sem transcrição ainda. Use <strong>Assistente IA → Transcrever</strong>: a fala vira
             texto editável, e apagar uma palavra corta o vídeo.
           </p>
         ) : (

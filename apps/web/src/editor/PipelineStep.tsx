@@ -1,11 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Icon } from "./Icon";
 
-/**
- * Passo do fluxo do topo (Transcrever → Cortar → Sugerir motions) em
- * forma de seta encaixada na próxima. Enquanto roda, uma luz corre por dentro
- * da seta; ao terminar com sucesso, uma faixa verde varre a seta e o ✓ entra.
- */
+/** Aciona uma etapa e indica progresso e conclusão no Assistente IA. */
 export const PipelineStep: React.FC<{
   n: number;
   label: string;
@@ -14,14 +10,13 @@ export const PipelineStep: React.FC<{
   done: boolean;
   running: boolean;
   disabled: boolean;
-  first?: boolean;
-  /** Atraso da luz (s): no "Analisar e aplicar" a luz percorre as setas em sequência */
+  /** Atraso da luz (s): no "Analisar e aplicar" a luz percorre as etapas em sequência */
   lightDelay?: number;
   title: string;
   onClick: () => void;
-  /** Controle extra dentro da seta (ex.: ritmo dos cortes) */
+  /** Controle extra na etapa (ex.: ritmo dos cortes) */
   children?: React.ReactNode;
-}> = ({ n, label, runningLabel, done, running, disabled, first, lightDelay = 0, title, onClick, children }) => {
+}> = ({ n, label, runningLabel, done, running, disabled, lightDelay = 0, title, onClick, children }) => {
   const [justDone, setJustDone] = useState(false);
   const wasRunning = useRef(running);
   useEffect(() => {
@@ -37,7 +32,6 @@ export const PipelineStep: React.FC<{
 
   const cls = [
     "pipe",
-    first ? "first" : "",
     done ? "done" : "",
     running ? "running" : "",
     justDone ? "just-done" : "",
