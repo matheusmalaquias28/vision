@@ -388,10 +388,11 @@ class PgStore implements DemandStore {
       const { rows } = await this.pool.query("select nextval('vision.peca_seq')::text as n");
       return formatPieceCode(Number(rows[0].n));
     } catch (err) {
-      // sequência ainda não criada (42P01): segue sem código
-      if ((err as { code?: string }).code !== "42P01") throw err;
-      console.warn("Código da peça: aplique o bloco novo de db/vision.sql (vision.peca_seq, demand_videos.codigo)");
-      this.codigoColumnMissing = true;
+      // sequência ainda não criada (42P01) ou sem permissão (42501): segue sem
+      // código e entrega com o nome antigo; o recebimento da demanda nunca falha
+      const code = (err as { code?: string }).code;
+      console.warn(`Código da peça (${code ?? "erro"}): aplique o bloco novo de db/vision.sql (vision.peca_seq, demand_videos.codigo, grant)`);
+      if (code === "42P01" || code === "42501") this.codigoColumnMissing = true;
       return null;
     }
   }

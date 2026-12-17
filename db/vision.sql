@@ -194,6 +194,7 @@ alter table vision.demand_videos add column if not exists manual_edit jsonb;
 create sequence if not exists vision.peca_seq;
 alter table vision.demand_videos add column if not exists codigo text;
 create unique index if not exists demand_videos_codigo_idx on vision.demand_videos (codigo);
+grant usage, select on sequence vision.peca_seq to vision_app;
 
 -- 4. Permissões: vision_app lê/grava dados SÓ no schema vision (sem DDL)
 grant usage on schema vision to vision_app;
