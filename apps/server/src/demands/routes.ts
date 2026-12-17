@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import express from "express";
 import { projectDir, projectsDir, recipePath } from "../paths";
-import { slugify } from "../project";
+import { loadRecipe, slugify } from "../project";
 import { checkClipUpload, clipUpload, createProjectFromUploads, uploadName } from "../uploads";
 import { isAnalyzing, readAnalysis, startAutoAnalysis } from "../creative/autoAnalyze";
 import { isRendering } from "../render/queue";
@@ -12,6 +12,8 @@ import { buildPerformanceReport, MAX_PERIOD_DAYS, performanceDataSince } from ".
 import { backfillDueDates, recordWork } from "./tracking";
 import { autoEditEnabled, startAutoEditNow, videoItemsOf } from "./autoEdit";
 import { getStore } from "./store";
+import { deliveryFileName, formatOf } from "./naming";
+import { pieceEvent, sendToBrain } from "./brain";
 import type { Demand, DemandVideo } from "./types";
 import {
   addNote,
@@ -33,10 +35,23 @@ const wrap = (fn: Handler): express.RequestHandler => (req, res, next) => {
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
-/** Nome do arquivo entregue: "Título da demanda 01.mp4" */
-function deliveryName(demand: Demand, index: number) {
-  const title = (demand.title || demand.clientName).replace(/[\\/:*?"<>|]+/g, " ").trim();
-  return `${title} ${pad2(index)}.mp4`;
+/** Formato do vídeo pelo tamanho do render da receita (hoje sempre 9x16) */
+function videoFormat(projectId: string | null) {
+  try {
+    const { width, height } = loadRecipe(projectId ?? "").render;
+    return formatOf(width, height);
+  } catch {
+    return "9x16";
+  }
+}
+
+/**
+ * Nome do arquivo entregue no padrão da Scale: C0412_V00125_9x16.mp4. Sem o
+ * código do cliente ou da peça, o nome antigo "Título da demanda 01.mp4".
+ */
+async function deliveryName(demand: Demand, video: DemandVideo) {
+  const client = await getStore().getClient(demand.clientId);
+  return deliveryFileName({ demand, client, index: video.index, pieceCode: video.codigo, format: videoFormat(video.projectId) });
 }
 
 function withProgress(d: Demand, videos: DemandVideo[]) {
@@ -530,7 +545,7 @@ demandsRouter.get(
       return;
     }
     const videos = await store.listVideos(demand.id);
-    res.json({ demand: withProgress(demand, videos), video, deliveryName: deliveryName(demand, video.index) });
+    res.json({ demand: withProgress(demand, videos), video, deliveryName: await deliveryName(demand, video) });
   })
 );
 
@@ -540,9 +555,9 @@ demandsRouter.post(
   wrap(async (req, res) => {
     const store = getStore();
     const projectId = String(req.params.id);
-    const video = await store.findVideoByProject(projectId);
-    const demand = video && (await store.getDemand(video.demandId));
-    if (!video || !demand) {
+    const found = await store.findVideoByProject(projectId);
+    const demand = found && (await store.getDemand(found.demandId));
+    if (!found || !demand) {
       res.status(404).json({ error: "projeto não pertence a uma demanda" });
       return;
     }
@@ -562,7 +577,11 @@ demandsRouter.post(
       res.status(400).json({ error: "renderize o vídeo antes de enviar" });
       return;
     }
-    const file = await uploadToFolder(demand.driveEditados, deliveryName(demand, video.index), latest);
+    // vídeo de antes do código da peça: ganha na primeira entrega. O já entregue
+    // fica sem, para a nova entrega substituir o mesmo arquivo no Drive.
+    const video: DemandVideo =
+      found.codigo || found.deliveredAt ? found : { ...found, codigo: (await store.nextPieceCode()) ?? undefined };
+    const file = await uploadToFolder(demand.driveEditados, await deliveryName(demand, video), latest);
     const updated: DemandVideo = {
       ...video,
       driveFileId: file.id,
@@ -571,6 +590,14 @@ demandsRouter.post(
       updatedAt: new Date().toISOString(),
     };
     await store.upsertVideo(updated);
+    void store
+      .getClient(demand.clientId)
+      .then((client) =>
+        sendToBrain([
+          pieceEvent({ demand, video: updated, client, status: "entregue", at: updated.deliveredAt!, format: videoFormat(projectId) }),
+        ])
+      )
+      .catch(() => undefined);
     await recordWork({
       kind: "deliver",
       userId: req.user?.id ?? null,

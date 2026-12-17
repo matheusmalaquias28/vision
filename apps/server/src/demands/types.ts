@@ -74,6 +74,8 @@ export interface DemandVideo {
   demandId: string;
   /** 1..videoCount */
   index: number;
+  /** Código da peça no padrão da Scale (V00125); null em vídeo antigo ou banco sem a coluna */
+  codigo?: string | null;
   projectId: string | null;
   driveFileId: string | null;
   driveFileUrl: string | null;

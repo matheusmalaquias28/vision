@@ -187,6 +187,14 @@ create index if not exists work_events_recent_idx on vision.work_events (created
 alter table vision.demand_videos add column if not exists auto jsonb;
 alter table vision.demand_videos add column if not exists manual_edit jsonb;
 
+-- código da peça (padrão de nomes da Scale): V + 5 dígitos ou mais, um por
+-- vídeo, criado quando o vídeo nasce e nunca reaproveitado. Vai no nome do
+-- arquivo entregue (C0412_V00125_9x16.mp4) e no aviso ao Scale Brain. Sem a
+-- sequência e a coluna o Vision funciona e entrega com o nome antigo.
+create sequence if not exists vision.peca_seq;
+alter table vision.demand_videos add column if not exists codigo text;
+create unique index if not exists demand_videos_codigo_idx on vision.demand_videos (codigo);
+
 -- 4. Permissões: vision_app lê/grava dados SÓ no schema vision (sem DDL)
 grant usage on schema vision to vision_app;
 grant select, insert, update, delete on all tables in schema vision to vision_app;

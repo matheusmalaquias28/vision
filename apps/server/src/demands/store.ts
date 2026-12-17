@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import pg from "pg";
 import { repoRoot } from "../paths";
+import { formatPieceCode } from "./naming";
 import type {
   AutoEdit,
   Client,
@@ -36,6 +37,8 @@ export interface DemandStore {
   listVideos(demandId?: string): Promise<DemandVideo[]>;
   findVideoByProject(projectId: string): Promise<DemandVideo | null>;
   upsertVideo(v: DemandVideo): Promise<void>;
+  /** Próximo código de peça (V00001...); null se o banco ainda não tem a sequência */
+  nextPieceCode(): Promise<string | null>;
   /**
    * Grava a edição automática só se o vídeo ainda não tem projeto e o estado
    * atual é `expected` (dois processos no mesmo banco nunca pegam o mesmo
@@ -155,6 +158,12 @@ class LocalStore implements DemandStore {
   }
   async upsertVideo(v: DemandVideo) {
     this.put(this.data.videos, v, (x) => x.demandId === v.demandId && x.index === v.index);
+  }
+  async nextPieceCode() {
+    const n = ((this.data.settings.peca_seq as number | undefined) ?? 0) + 1;
+    this.data.settings.peca_seq = n;
+    this.save();
+    return formatPieceCode(n);
   }
   async claimAutoEdit(demandId: string, index: number, expected: AutoEdit["status"], next: AutoEdit) {
     const v = this.data.videos.find((x) => x.demandId === demandId && x.index === index);
@@ -350,17 +359,40 @@ class PgStore implements DemandStore {
     );
   }
   private autoColumnsMissing = false;
-  async upsertVideo(v: DemandVideo) {
+  private codigoColumnMissing = false;
+  async upsertVideo(video: DemandVideo): Promise<void> {
+    const { codigo, ...semCodigo } = video;
+    const v: DemandVideo = this.codigoColumnMissing ? semCodigo : video;
     const { auto, manualEdit, ...base } = v;
     if (this.autoColumnsMissing) return this.upsert("demand_videos", base, ["demand_id", "index"]);
     try {
       await this.upsert("demand_videos", v, ["demand_id", "index"]);
     } catch (err) {
+      const e = err as { code?: string; message?: string };
+      // coluna do código da peça ainda não criada: grava o resto e entrega com o nome antigo
+      if (e.code === "42703" && codigo !== undefined && !this.codigoColumnMissing && /codigo/.test(e.message ?? "")) {
+        console.warn("Código da peça: aplique o bloco novo de db/vision.sql (vision.peca_seq, demand_videos.codigo)");
+        this.codigoColumnMissing = true;
+        return this.upsertVideo(semCodigo);
+      }
       // colunas da edição automática ainda não criadas (42703): o resto da linha grava igual
-      if ((err as { code?: string }).code !== "42703" || (auto === undefined && manualEdit === undefined)) throw err;
+      if (e.code !== "42703" || (auto === undefined && manualEdit === undefined)) throw err;
       console.warn("Edição automática: aplique o bloco novo de db/vision.sql (demand_videos.auto, manual_edit)");
       this.autoColumnsMissing = true;
       await this.upsert("demand_videos", base, ["demand_id", "index"]);
+    }
+  }
+  async nextPieceCode() {
+    if (this.codigoColumnMissing) return null;
+    try {
+      const { rows } = await this.pool.query("select nextval('vision.peca_seq')::text as n");
+      return formatPieceCode(Number(rows[0].n));
+    } catch (err) {
+      // sequência ainda não criada (42P01): segue sem código
+      if ((err as { code?: string }).code !== "42P01") throw err;
+      console.warn("Código da peça: aplique o bloco novo de db/vision.sql (vision.peca_seq, demand_videos.codigo)");
+      this.codigoColumnMissing = true;
+      return null;
     }
   }
   async claimAutoEdit(demandId: string, index: number, expected: AutoEdit["status"], next: AutoEdit) {

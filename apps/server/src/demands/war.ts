@@ -3,7 +3,8 @@ import { slugify } from "../project";
 import { getStore } from "./store";
 import { noteDueDate } from "./tracking";
 import { armFromDemand } from "./autoEdit";
-import { WAR_VIDEO_STATUSES, type Client, type Demand, type DemandNote } from "./types";
+import { pieceEvent, sendToBrain } from "./brain";
+import { WAR_VIDEO_STATUSES, type Client, type Demand, type DemandNote, type DemandVideo } from "./types";
 import { demandFromPayload, iso, mergeNotes, payloadHasClient, str } from "./warPayload";
 
 /**
@@ -41,21 +42,35 @@ function clientIdFor(warId: string | null, name: string): string {
   return warId ?? `nome:${slugify(name)}`;
 }
 
-/** Garante uma linha de vídeo por unidade de quantidadeVideos (nunca apaga as já editadas) */
+/**
+ * Garante uma linha de vídeo por unidade de quantidadeVideos (nunca apaga as já
+ * editadas). Cada vídeo é uma peça e ganha o código dela (V00125) quando nasce,
+ * e a peça nova avisa o Brain. Vídeo antigo, sem código, ganha na entrega.
+ */
 async function ensureVideos(demand: Demand) {
   const store = getStore();
   const existing = await store.listVideos(demand.id);
+  const now = new Date().toISOString();
+  const born: DemandVideo[] = [];
   for (let i = 1; i <= Math.max(1, demand.videoCount); i++) {
     if (existing.some((v) => v.index === i)) continue;
-    await store.upsertVideo({
+    const codigo = await store.nextPieceCode();
+    const video: DemandVideo = {
       demandId: demand.id,
       index: i,
+      ...(codigo ? { codigo } : {}),
       projectId: null,
       driveFileId: null,
       driveFileUrl: null,
       deliveredAt: null,
-      updatedAt: new Date().toISOString(),
-    });
+      updatedAt: now,
+    };
+    await store.upsertVideo(video);
+    if (codigo) born.push(video);
+  }
+  if (born.length) {
+    const client = await store.getClient(demand.clientId);
+    void sendToBrain(born.map((video) => pieceEvent({ demand, video, client, status: "pedido", at: now })));
   }
 }
 
