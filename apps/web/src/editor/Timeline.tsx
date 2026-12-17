@@ -1536,7 +1536,6 @@ export const Timeline: React.FC<TimelineProps> = ({
   return (
     <div className="timeline">
       <div className="tl-toolbar">
-        <span className="sequence-title"><Icon name="layers" size={15} /> Timeline</span>
         <span className="tl-stats">
           {segments.length} {segments.length === 1 ? "trecho" : "trechos"} ·{" "}
           {duration.toFixed(1)}s no corte

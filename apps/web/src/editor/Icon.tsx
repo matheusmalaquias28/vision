@@ -5,9 +5,6 @@ import React from "react";
  * arredondados. Um único estilo para a interface inteira.
  */
 export type IconName =
-  | "palette"
-  | "panel"
-  | "sliders"
   | "play"
   | "pause"
   | "skipStart"
@@ -64,14 +61,6 @@ export type IconName =
   | "chat";
 
 const PATHS: Record<IconName, React.ReactNode> = {
-  palette: (
-    <>
-      <path d="M12 3a9 9 0 1 0 0 18c4 0 0-5 4-5h1c7 0 5-13-5-13Z" />
-      <path d="M7 12h.3M9 8h.3M14 7h.3M17 10h.3" strokeWidth="2.6" />
-    </>
-  ),
-  panel: <path d="M3 4h18v16H3zM9 4v16" />,
-  sliders: <path d="M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z" />,
   bell: (
     <>
       <path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 2H5z" />

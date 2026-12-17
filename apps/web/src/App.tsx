@@ -27,7 +27,6 @@ import { LoginPage } from "./home/LoginPage";
 import { NotificationBell } from "./home/NotificationBell";
 import { UserMenu } from "./home/UserMenu";
 import { UsersPage } from "./home/UsersPage";
-import { Segmented, Select } from "./ui/controls";
 import { ConfirmButton } from "./ui/ConfirmButton";
 import { UserContext, useCurrentUser } from "./ui/user";
 import { PresenceBar, PresenceProvider, usePresence } from "./ui/presence";
@@ -120,9 +119,6 @@ const Workspace: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
   const [selected, setSelected] = useState<string | null>(null);
   // ordem da fila = ordem dos clipes na timeline
   const [clips, setClips] = useState<QueuedClip[]>([]);
-  const [automatic, setAutomatic] = useState(true);
-  const [projectQuery, setProjectQuery] = useState("");
-  const [sortBy, setSortBy] = useState<"updatedAt" | "createdAt" | "id">("updatedAt");
   const [briefing, setBriefing] = useState("");
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -260,11 +256,6 @@ const Workspace: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
   }
 
   const drive = integrations?.drive;
-  const visibleProjects = route.view === "projetos" ? projects
-    ?.filter((p) => p.id.toLowerCase().includes(projectQuery.trim().toLowerCase()))
-    .sort((a, b) => sortBy === "id"
-      ? a.id.localeCompare(b.id, "pt-BR", { numeric: true })
-      : b[sortBy].localeCompare(a[sortBy])) : [];
 
   return (
     <PresenceProvider value={presence}>
@@ -414,9 +405,12 @@ const Workspace: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
 
       {route.view === "projetos" && (
       <div className="home-body">
-        <section className="new-project">
-          <h2><Icon name="plus" size={18} /> Novo projeto</h2>
-          <p className="lede">Crie uma edição independente das demandas.</p>
+        <section>
+          <h2>Projeto avulso</h2>
+          <p className="lede">
+            Fora do fluxo do War. Suba os clipes brutos: a IA já transcreve e sugere cortes e motions (com o briefing, se houver).
+            Em branco, os clipes entram em sequência e a edição fica toda com você (as etapas de IA continuam no editor, se quiser).
+          </p>
           <div className="demand-form">
             <ClipDropzone
               count={clips.length}
@@ -426,19 +420,8 @@ const Workspace: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
             {clips.length > 0 && (
               <ClipQueue clips={clips} onChange={setClips} disabled={status !== null} />
             )}
-            <Segmented
-              value={automatic ? "auto" : "manual"}
-              onChange={(value) => setAutomatic(value === "auto")}
-              options={[
-                { value: "auto", label: <><Icon name="sparkles" size={14} /> Com IA</> },
-                { value: "manual", label: "Manual" },
-              ]}
-            />
-            <p className="note">{automatic
-              ? "A IA transcreve a fala e sugere cortes e motions."
-              : "Os clipes entram em sequência. Você pode usar a IA depois, no editor."}</p>
             <label>
-              Briefing (opcional)
+              Briefing do gestor (opcional)
               <textarea
                 rows={4}
                 placeholder="Ex.: cortar pausas, legendar, tratar o áudio e colocar música de fundo"
@@ -449,7 +432,7 @@ const Workspace: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
             <button
               className="primary btn-block"
               disabled={clips.length === 0 || status !== null}
-              onClick={() => createDemand(automatic)}
+              onClick={() => createDemand()}
             >
               {status
                 ? `${status}…`
@@ -457,31 +440,33 @@ const Workspace: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
                   ? `Criar projeto com ${clips.length} clipes`
                   : "Criar projeto"}
             </button>
+            <button
+              className="btn-block"
+              disabled={clips.length === 0 || status !== null}
+              title="Sem transcrição, cortes, motions, imagens nem música automáticos: a timeline começa só com os clipes"
+              onClick={() => createDemand(false)}
+            >
+              Criar em branco (sem IA)
+            </button>
           </div>
         </section>
 
-        <section className="project-browser">
-          <h2>Projetos <span className="board-count">{projects?.length ?? "…"}</span></h2>
-          <div className="project-filters">
-            <label className="board-search">
-              <Icon name="search" size={15} />
-              <input type="search" aria-label="Buscar projetos" placeholder="Buscar projeto…"
-                value={projectQuery} onChange={(e) => setProjectQuery(e.target.value)} />
-            </label>
-            <Select aria-label="Ordenar projetos" value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as typeof sortBy)}>
-              <option value="updatedAt">Última edição</option>
-              <option value="createdAt">Data de criação</option>
-              <option value="id">Nome (A–Z)</option>
-            </Select>
-          </div>
-          {!visibleProjects ? <p className="note">Carregando…</p> : visibleProjects.length === 0 ? (
-            <p className="empty-hint">{projects?.length ? "Nenhum projeto encontrado." : "Envie os clipes para criar seu primeiro projeto."}</p>
+        <section>
+          <h2>Projetos</h2>
+          <p className="lede">
+            {projects === null ? "Carregando…" : `${projects.length} no total, mais recentes primeiro.`}
+          </p>
+          {projects === null ? null : projects.length === 0 ? (
+            <p className="empty-hint">
+              Nenhum projeto ainda. <strong>Crie o primeiro</strong> subindo os clipes ao lado.
+            </p>
           ) : (
             <div className="project-grid">
-              {visibleProjects.map((p) => (
-                <ProjectCard key={p.id} project={p} onOpen={() => setSelected(p.id)} />
-              ))}
+              {[...projects]
+                .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+                .map((p) => (
+                  <ProjectCard key={p.id} project={p} onOpen={() => setSelected(p.id)} />
+                ))}
             </div>
           )}
         </section>

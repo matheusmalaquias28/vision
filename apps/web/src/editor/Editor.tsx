@@ -67,12 +67,12 @@ import {
   type ProjectWaveforms,
   type TemplateInfo,
 } from "../api";
-import { Kbd, Select, Tabs, Toggle, useDismiss } from "../ui/controls";
+import { Kbd, Select, Tabs, Toggle, useDismiss, useDragScroll } from "../ui/controls";
 import { AudioPanel } from "./AudioPanel";
 import { initialNarrationDraft, NarrationPanel, type NarrationDraft } from "./NarrationPanel";
 import { CaptionPanel } from "./CaptionPanel";
 import { ColorPanel } from "./ColorPanel";
-import { Icon, type IconName } from "./Icon";
+import { Icon } from "./Icon";
 import { LibraryPanel, type LibraryFilter } from "./LibraryPanel";
 import { inspectMediaFile } from "./mediaFiles";
 import { MediaPanel } from "./MediaPanel";
@@ -115,7 +115,7 @@ function readCutPace(): CutPace {
 }
 const TL_MIN = 170;
 
-/** Prévia leve (720p) (cópia 720p dos brutos) ligado por padrão neste navegador */
+/** Preview leve (cópia 720p dos brutos) ligado por padrão neste navegador */
 function readLightPreview(): boolean {
   try {
     return window.localStorage.getItem(LIGHT_PREVIEW_KEY) !== "off";
@@ -124,17 +124,7 @@ function readLightPreview(): boolean {
   }
 }
 
-const tools = {
-  midia: { label: "Mídia", title: "Vídeo e sobreposições", icon: "film" },
-  motions: { label: "Motions", title: "Motions", icon: "layers" },
-  texto: { label: "Texto", title: "Títulos e textos", icon: "text" },
-  legenda: { label: "Legendas", title: "Legendas", icon: "captions" },
-  cor: { label: "Cor", title: "Correção de cor", icon: "palette" },
-  audio: { label: "Áudio", title: "Mixagem de áudio", icon: "volume" },
-  narracao: { label: "Narração", title: "Narração", icon: "mic" },
-  exportar: { label: "Exportar", title: "Exportação", icon: "export" },
-} satisfies Record<string, { label: string; title: string; icon: IconName }>;
-type InspectorTab = keyof typeof tools;
+type InspectorTab = "motions" | "legenda" | "texto" | "audio" | "narracao" | "midia" | "cor" | "exportar";
 
 /** Receita sem ajuste de cor (comparar antes/depois no preview) */
 function withoutColor(recipe: Recipe): Recipe {
@@ -149,12 +139,11 @@ function isTextEntry(el: HTMLElement): boolean {
 }
 
 function readTimelineHeight(): number {
-  const initial = Math.max(TL_MIN, Math.min(350, Math.round(window.innerHeight * 0.34)));
   try {
     const v = Number(window.localStorage.getItem(TL_HEIGHT_KEY));
-    return v >= TL_MIN ? v : initial;
+    return v >= TL_MIN ? v : 350;
   } catch {
-    return initial;
+    return 350;
   }
 }
 
@@ -199,7 +188,7 @@ export const Editor: React.FC<EditorProps> = ({
   const [proxies, setProxies] = useState<Record<string, string> | undefined>(undefined);
   const [lightPreview, setLightPreview] = useState(readLightPreview);
   const [templates, setTemplates] = useState<TemplateInfo[]>([]);
-  const [tab, setTab] = useState<InspectorTab>("midia");
+  const [tab, setTab] = useState<InspectorTab>("motions");
   // aba Narração: roteiro e gerações sobrevivem à troca de aba
   const [narrationDraft, setNarrationDraft] = useState<NarrationDraft>(initialNarrationDraft);
   const [leftTab, setLeftTab] = useState<"texto" | "biblioteca">("texto");
@@ -208,13 +197,10 @@ export const Editor: React.FC<EditorProps> = ({
   const [showOriginalColor, setShowOriginalColor] = useState(false);
   const [tlHeight, setTlHeight] = useState(readTimelineHeight);
   const [splitDrag, setSplitDrag] = useState(false);
-  const [menu, setMenu] = useState<"projects" | "briefing" | "ai" | "preview" | null>(null);
+  const [menu, setMenu] = useState<"projects" | "briefing" | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
   // passos do topo: em janela estreita a faixa rola por arrasto em vez de cortar botões
-  const aiRef = useDismiss(menu === "ai", closeMenu);
-  const previewRef = useDismiss(menu === "preview", closeMenu);
-  const [wide, setWide] = useState(false);
-  const [maximize, setMaximize] = useState(false);
+  const stepsRef = useDragScroll<HTMLDivElement>();
   const projectMenuRef = useDismiss(menu === "projects", closeMenu);
   const briefingRef = useDismiss(menu === "briefing", closeMenu);
   const playerRef = useRef<PlayerRef>(null);
@@ -935,8 +921,8 @@ export const Editor: React.FC<EditorProps> = ({
   const startSplitDrag = (e: React.PointerEvent) => {
     e.preventDefault();
     const startY = e.clientY;
-    const max = Math.max(TL_MIN, window.innerHeight - 350);
-    const start = Math.min(tlHeight, max);
+    const start = tlHeight;
+    const max = Math.round(window.innerHeight * 0.65);
     setSplitDrag(true);
     let last = start;
     const onMove = (ev: PointerEvent) => {
@@ -1146,8 +1132,9 @@ export const Editor: React.FC<EditorProps> = ({
   };
 
   return (
-    <div className={`editor${wide ? " wide" : ""}${maximize ? " maximized" : ""}`} style={{
+    <div className="editor" style={{
         "--tl-h": `${tlHeight}px`,
+        "--viewer-aspect": meta.width / meta.height,
       } as React.CSSProperties}>
       <header className="topbar">
         <button className="brand" title="Voltar à tela inicial" onClick={onHome}>
@@ -1209,102 +1196,93 @@ export const Editor: React.FC<EditorProps> = ({
           </div>
         )}
         <span className="topbar-sep" />
-        <div className="popover-anchor" ref={aiRef}>
-          <button className="ai-menu" aria-expanded={menu === "ai"}
-            onClick={() => setMenu(menu === "ai" ? null : "ai")}>
-            <Icon name="sparkles" size={16} /> Assistente IA <Icon name="chevronDown" size={12} />
+        <div className="steps" ref={stepsRef}>
+          <button
+            className="sm primary analyze-btn"
+            disabled={busy !== null}
+            title={
+              "Fast Path: transcreve (se faltar), sugere cortes e planeja motions com o briefing do War, " +
+              "numa chamada de IA. Nada é aplicado sem você aceitar." +
+              (fastPathMs !== null ? ` Última análise: ${(fastPathMs / 1000).toFixed(0)} s.` : "")
+            }
+            onClick={analyzeAll}
+          >
+            <Icon name="sparkles" size={13} />
+            Analisar e aplicar
           </button>
-          {menu === "ai" && (
-            <div className="popover steps">
-              <strong>Edição automática</strong>
-              <p className="note">Transcreva a fala, aplique cortes e gere sugestões de motion em uma análise.</p>
-              <button
-                className="sm primary analyze-btn"
-                disabled={busy !== null}
-                title={
-                  "Fast Path: transcreve (se faltar), sugere cortes e planeja motions com o briefing do War, " +
-                  "numa chamada de IA. Os cortes entram aplicados." +
-                  (fastPathMs !== null ? ` Última análise: ${(fastPathMs / 1000).toFixed(0)} s.` : "")
+          {/* fluxo em setas: a luz corre na seta que está processando (no Analisar, em todas, em sequência) */}
+          <div className="pipeline">
+          <PipelineStep
+            n={1}
+            first
+            label="Transcrever"
+            runningLabel="Transcrevendo"
+            done={hasTranscript}
+            running={busy === "transcrevendo" || busy === "analise" || autoStep === 1}
+            lightDelay={0}
+            disabled={busy !== null}
+            onClick={() => step("transcrevendo", () => transcribe(projectId))}
+            title="Transcreve a fala palavra a palavra (Whisper)"
+          />
+          <PipelineStep
+            n={2}
+            label="Cortar"
+            runningLabel="Cortando"
+            done={hasCutSuggestions}
+            running={busy === "cortes" || busy === "analise" || autoStep === 2}
+            lightDelay={0.25}
+            disabled={busy !== null || !hasTranscript}
+            title={
+              hasTranscript
+                ? "Corta pausas, vícios, muletas, repetições e retomadas (IA) e reagrupa a legenda. Os cortes entram aplicados: restaure no texto (palavra riscada + ⌫) ou arrastando o trecho."
+                : "Transcreva o vídeo antes"
+            }
+            onClick={() => step("cortes", () => suggestSmartCutsApi(projectId, cutPace))}
+          >
+            <Select
+              className="pace-select"
+              value={cutPace}
+              disabled={busy !== null}
+              aria-label="Ritmo dos cortes"
+              title="Quanto silêncio sobra entre as frases. Rode Cortar de novo para aplicar (as pausas são medidas de novo)."
+              onChange={(e) => {
+                const pace = e.target.value as CutPace;
+                setCutPace(pace);
+                try {
+                  window.localStorage.setItem(CUT_PACE_KEY, pace);
+                } catch {
+                  // armazenamento indisponível: vale só nesta sessão
                 }
-                onClick={analyzeAll}
-              >
-                <Icon name="sparkles" size={13} />
-                Analisar e aplicar
-              </button>
-              <strong>Etapas individuais</strong>
-              <div className="pipeline">
-                <PipelineStep
-                  n={1}
-                  label="Transcrever"
-                  runningLabel="Transcrevendo"
-                  done={hasTranscript}
-                  running={busy === "transcrevendo" || busy === "analise" || autoStep === 1}
-                  lightDelay={0}
-                  disabled={busy !== null}
-                  onClick={() => step("transcrevendo", () => transcribe(projectId))}
-                  title="Transcreve a fala palavra a palavra (Whisper)"
-                />
-                <PipelineStep
-                  n={2}
-                  label="Cortar"
-                  runningLabel="Cortando"
-                  done={hasCutSuggestions}
-                  running={busy === "cortes" || busy === "analise" || autoStep === 2}
-                  lightDelay={0.25}
-                  disabled={busy !== null || !hasTranscript}
-                  title={
-                    hasTranscript
-                      ? "Corta pausas, vícios, muletas, repetições e retomadas (IA) e reagrupa a legenda. Os cortes entram aplicados: restaure no texto (palavra riscada + ⌫) ou arrastando o trecho."
-                      : "Transcreva o vídeo antes"
-                  }
-                  onClick={() => step("cortes", () => suggestSmartCutsApi(projectId, cutPace))}
-                >
-                  <Select
-                    className="pace-select"
-                    value={cutPace}
-                    disabled={busy !== null}
-                    aria-label="Ritmo dos cortes"
-                    title="Quanto silêncio sobra entre as frases. Rode Cortar de novo para aplicar (as pausas são medidas de novo)."
-                    onChange={(e) => {
-                      const pace = e.target.value as CutPace;
-                      setCutPace(pace);
-                      try {
-                        window.localStorage.setItem(CUT_PACE_KEY, pace);
-                      } catch {
-                        // armazenamento indisponível: vale só nesta sessão
-                      }
-                    }}
-                  >
-                    <option value="suave">Ritmo suave</option>
-                    <option value="normal">Ritmo normal</option>
-                    <option value="acelerado">Ritmo acelerado</option>
-                  </Select>
-                </PipelineStep>
-                <PipelineStep
-                  n={3}
-                  label="Sugerir motions"
-                  runningLabel="Planejando motions"
-                  done={recipe.motions.length > 0}
-                  running={busy === "motions" || busy === "analise" || autoStep === 3}
-                  lightDelay={0.5}
-                  disabled={busy !== null || !hasTranscript}
-                  title={hasTranscript ? "A IA propõe motions presos à fala" : "Transcreva o vídeo antes"}
-                  onClick={() => {
-                    setTab("motions");
-                    planMotions();
-                  }}
-                />
-              </div>
-              <button
-                className="ghost sm"
-                disabled={busy !== null}
-                title="Silêncios pelo nível de áudio (ffmpeg)"
-                onClick={() => step("silencios", () => detectSilence(projectId))}
-              >
-                Detectar silêncios
-              </button>
-            </div>
-          )}
+              }}
+            >
+              <option value="suave">Ritmo suave</option>
+              <option value="normal">Ritmo normal</option>
+              <option value="acelerado">Ritmo acelerado</option>
+            </Select>
+          </PipelineStep>
+          <PipelineStep
+            n={3}
+            label="Sugerir motions"
+            runningLabel="Planejando motions"
+            done={recipe.motions.length > 0}
+            running={busy === "motions" || busy === "analise" || autoStep === 3}
+            lightDelay={0.5}
+            disabled={busy !== null || !hasTranscript}
+            title={hasTranscript ? "A IA propõe motions presos à fala" : "Transcreva o vídeo antes"}
+            onClick={() => {
+              setTab("motions");
+              planMotions();
+            }}
+          />
+          </div>
+          <button
+            className="ghost sm"
+            disabled={busy !== null}
+            title="Silêncios pelo nível de áudio (ffmpeg)"
+            onClick={() => step("silencios", () => detectSilence(projectId))}
+          >
+            Silêncios
+          </button>
         </div>
 
         <span className="spacer" />
@@ -1329,7 +1307,7 @@ export const Editor: React.FC<EditorProps> = ({
           </button>
         )}
         <Select
-          title="Aplicar modelo visual ao projeto" aria-label="Modelo visual do projeto"
+          title="Template visual"
           value={recipe.template ?? ""}
           disabled={busy !== null}
           onChange={(e) => {
@@ -1337,7 +1315,7 @@ export const Editor: React.FC<EditorProps> = ({
             if (t) step("template", () => applyTemplateApi(projectId, t));
           }}
         >
-          <option value="">Modelo visual</option>
+          <option value="">Template</option>
           {templates.map((t) => (
             <option key={t.id} value={t.id} title={t.description}>
               {t.name}
@@ -1372,7 +1350,7 @@ export const Editor: React.FC<EditorProps> = ({
             onHome();
           }}
         />
-        <button className="primary" onClick={() => { setMaximize(false); setTab("exportar"); }}>
+        <button className="primary" onClick={() => setTab("exportar")}>
           <Icon name="export" size={15} />
           Exportar
         </button>
@@ -1437,11 +1415,21 @@ export const Editor: React.FC<EditorProps> = ({
 
 
         <section className="dock inspector">
-          <header className="dock-head">
-            <Icon name={tools[tab].icon} size={16} />
-            <span className="dock-title">{tools[tab].title}</span>
-          </header>
-          <div className="dock-body" key={tab}>
+          <Tabs
+            value={tab}
+            onChange={setTab}
+            tabs={[
+              { id: "motions", label: "Motions", badge: pendingMotions },
+              { id: "legenda", label: "Legenda" },
+              { id: "texto", label: "Texto" },
+              { id: "audio", label: "Áudio" },
+              { id: "narracao", label: "Narração" },
+              { id: "midia", label: "Mídia" },
+              { id: "cor", label: "Cor" },
+              { id: "exportar", label: "Exportar" },
+            ]}
+          />
+          <div className="dock-body">
             {tab === "motions" && (
               <MotionPanel
                 recipe={recipe}
@@ -1450,7 +1438,6 @@ export const Editor: React.FC<EditorProps> = ({
                 suggesting={busy === "motions"}
                 report={creativeReport}
                 onOpenLibrary={() => {
-                  setWide(false);
                   setLeftTab("biblioteca");
                   setLibraryFilter("motions");
                 }}
@@ -1546,16 +1533,6 @@ export const Editor: React.FC<EditorProps> = ({
             )}
           </div>
         </section>
-        <nav className="tool-rail" aria-label="Ferramentas de edição">
-          {(Object.keys(tools) as InspectorTab[]).map((id) => id !== "exportar" && (
-            <button key={id} aria-pressed={tab === id} onClick={() => setTab(id)}
-              title={tools[id].title}>
-              <Icon name={tools[id].icon} size={20} />
-              {tools[id].label}
-              {id === "motions" && pendingMotions > 0 && <span className="tab-badge">{pendingMotions}</span>}
-            </button>
-          ))}
-        </nav>
       </div>
 
       <div
@@ -1610,47 +1587,33 @@ export const Editor: React.FC<EditorProps> = ({
 
       <section className="dock viewer">
         <header className="dock-head">
-          <button className="icon ghost sm panel-toggle" aria-pressed={!wide} title="Mostrar ou ocultar painel esquerdo"
-            onClick={() => setWide(!wide)}><Icon name="panel" size={16} /></button>
-          <span className="dock-title">Composição</span>
+          <span className="dock-title">Viewer</span>
           <span className="dock-meta">
             {meta.width}×{meta.height} · {meta.fps}fps
           </span>
           <span className="spacer" />
-          <div className="popover-anchor" ref={previewRef}>
-            <button className="icon ghost sm" title="Configurar prévia" aria-expanded={menu === "preview"}
-              onClick={() => setMenu(menu === "preview" ? null : "preview")}>
-              <Icon name="sliders" size={16} />
-            </button>
-            {menu === "preview" && <div className="popover right preview-options">
-                <label className="viewer-toggle" title="Mostra motions sugeridos antes de aceitar">
-                  Prévia das sugestões
-                  <Toggle checked={previewPending} onChange={setPreviewPending} label="Prévia das sugestões" />
-                </label>
-                <label
-                  className="viewer-toggle"
-                  title="Toca uma cópia mais leve (720p) dos vídeos: o preview não trava. O vídeo exportado sai sempre na qualidade original."
-                >
-                  Prévia leve (720p)
-                  <Toggle
-                    checked={lightPreview}
-                    onChange={(on) => {
-                      setLightPreview(on);
-                      try {
-                        window.localStorage.setItem(LIGHT_PREVIEW_KEY, on ? "on" : "off");
-                      } catch {
-                        // sem localStorage: vale só nesta aba
-                      }
-                    }}
-                    label="Prévia leve (720p)"
-                  />
-                </label>
-            </div>}
-          </div>
-          <button className="icon ghost sm" title={maximize ? "Restaurar painéis" : "Ampliar composição"}
-            aria-pressed={maximize} onClick={() => setMaximize(!maximize)}>
-            <Icon name={maximize ? "x" : "fit"} size={16} />
-          </button>
+          <label className="viewer-toggle" title="Mostra motions sugeridos antes de aceitar">
+            Prévia das sugestões
+            <Toggle checked={previewPending} onChange={setPreviewPending} label="Prévia das sugestões" />
+          </label>
+          <label
+            className="viewer-toggle"
+            title="Toca uma cópia mais leve (720p) dos vídeos: o preview não trava. O vídeo exportado sai sempre na qualidade original."
+          >
+            Preview leve
+            <Toggle
+              checked={lightPreview}
+              onChange={(on) => {
+                setLightPreview(on);
+                try {
+                  window.localStorage.setItem(LIGHT_PREVIEW_KEY, on ? "on" : "off");
+                } catch {
+                  // sem localStorage: vale só nesta aba
+                }
+              }}
+              label="Preview leve"
+            />
+          </label>
         </header>
         <PlayerPanel
           recipe={showOriginalColor ? withoutColor(recipe) : recipe}

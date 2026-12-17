@@ -73,7 +73,9 @@ export const MediaPanel: React.FC<MediaPanelProps> = ({ recipe, playheadSeconds,
     {framed && (
       <Section title="Enquadramento do vídeo">
         <p className="note">
-          Ajuste todos os trechos sem escala própria. Para alterar só um trecho, selecione-o na timeline.
+          Escolhe a parte que aparece quando o vídeo é cortado para caber: na metade de um split, ou
+          um vídeo horizontal no quadro vertical. Vale para todos os trechos desse vídeo, menos os que têm
+          escala própria. Para mexer num pedaço só, clique nele na timeline.
         </p>
         {recipe.sources.length > 1 && (
           <Prop label="Vídeo">
@@ -96,8 +98,9 @@ export const MediaPanel: React.FC<MediaPanelProps> = ({ recipe, playheadSeconds,
     )}
     <Section title="Inserir clipe na sequência">
       <p className="note">
-        Insere o vídeo em {playheadSeconds.toFixed(1)}s e desloca os clipes seguintes.
-        Até {formatSeconds(UPLOAD_LIMITS.video.maxSeconds)} e{" "}
+        Entra em tela cheia no playhead ({playheadSeconds.toFixed(1)}s) e empurra o resto. Para
+        sobrepor ao vídeo, use Overlays abaixo. Também dá para arrastar arquivos direto para a
+        timeline. Até {formatSeconds(UPLOAD_LIMITS.video.maxSeconds)} e{" "}
         {formatBytes(UPLOAD_LIMITS.video.maxBytes)} por clipe.
       </p>
       <div className="row">
