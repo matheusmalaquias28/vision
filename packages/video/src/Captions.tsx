@@ -10,9 +10,9 @@ import {
   useVideoConfig,
 } from "remotion";
 import {
+  captionAt,
   captionBlockSpan,
   keptCaptionWords,
-  outputToSource,
   paginateWords,
   sourceToOutput,
   type CaptionStyle,
@@ -116,35 +116,18 @@ export const Captions: React.FC<{
   // medir antes da fonte carregar mediria a fonte errada (e o cache guardaria)
   const fontReady = useGoogleFont(style.fontFamily, style.fontWeight);
 
-  const outputTime = frame / fps;
-  const hidden = hiddenRanges.some(([a, b]) => outputTime >= a && outputTime < b);
-  const st = outputToSource(recipe.timeline.segments, outputTime);
+  const isHidden = (t: number) => hiddenRanges.some(([a, b]) => t >= a && t < b);
 
-  // blocos com sourceId usam o tempo do clipe bruto correspondente;
-  // blocos com sourceId null (narração) usam o tempo do vídeo final
-  const refTimeFor = (b: (typeof blocks)[number]): number | null => {
-    if (b.sourceId === null) return outputTime;
-    if (st === null || st.sourceId !== b.sourceId) return null;
-    return st.seconds;
-  };
-
-  // na folga depois da última palavra de um bloco, o próximo já pode ter
-  // começado: vale o que começou por último (senão a frase nova ficava
-  // escondida até a antiga sair, e chegava atrasada e sem animação de entrada)
-  // (aparece/some em captionBlockSpan: automático ou bordas ajustadas na timeline)
-  const startOut = (b: (typeof blocks)[number]) => {
-    const t = captionBlockSpan(b).start;
-    return b.sourceId === null ? t : (sourceToOutput(recipe.timeline.segments, b.sourceId, t) ?? -Infinity);
-  };
-  let block: (typeof blocks)[number] | undefined;
-  for (const b of blocks) {
-    const t = refTimeFor(b);
-    if (t === null) continue;
-    const { start, end } = captionBlockSpan(b);
-    if (t >= start && t <= end && (!block || startOut(b) > startOut(block))) block = b;
-  }
-  if (!block || !fontReady || hidden) return null;
-  const sourceTime = refTimeFor(block)!;
+  // bloco no ar (vale o que começou por último; aparece/some em captionBlockSpan).
+  // Buraco de 1–2 quadros entre frases (depois de um corte) segura a anterior
+  // parada: sem isso o pop piscava no MP4 (captionAt)
+  if (!fontReady) return null;
+  const pick = captionAt(recipe.timeline.segments, blocks, frame, fps, isHidden);
+  if (!pick) return null;
+  const block = blocks[pick.index];
+  const sourceTime = pick.sourceTime;
+  /** Quadro da animação: na ponte, o último quadro da frase (fica parada) */
+  const animFrame = pick.frame;
 
   // palavras removidas no editor de texto somem da legenda (o bloco fica)
   const visibleWords = keptCaptionWords(recipe.timeline.segments, block);
@@ -169,7 +152,7 @@ export const Captions: React.FC<{
   const enter =
     style.animation === "pop" && pageStartOutput !== null
       ? spring({
-          frame: frame - Math.round(pageStartOutput * fps),
+          frame: animFrame - Math.round(pageStartOutput * fps),
           fps,
           config: { damping: 200 },
           durationInFrames: 5,
@@ -185,7 +168,7 @@ export const Captions: React.FC<{
   // ── modelos suaves: tudo é curva no tempo (nada liga/desliga de um quadro para o outro)
   const anim = style.animation;
   const soft = SOFT.has(anim);
-  const framesIn = pageStartOutput === null ? 999 : frame - Math.round(pageStartOutput * fps);
+  const framesIn = pageStartOutput === null ? 999 : animFrame - Math.round(pageStartOutput * fps);
   const enterSoft = interpolate(framesIn, [0, anim === "blur" ? 13 : 9], [0, 1], { ...clamp, easing: EASE_OUT });
   // a parte some suave pouco antes da próxima entrar (ou do fim do bloco)
   const nextPage = pages[pageIndex + 1];

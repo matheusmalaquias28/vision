@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CAPTION_HOLD_SECONDS, markSentenceEnds, captionBlockOutputRange, captionBlockSpan, captionHasManualTiming, groupWordsIntoBlocks, keptCaptionWords, regroupBlocks, spreadCollapsedWords } from "../src/captions";
+import { CAPTION_HOLD_SECONDS, captionAt, captionBlockAt, markSentenceEnds, captionBlockOutputRange, captionBlockSpan, captionHasManualTiming, groupWordsIntoBlocks, keptCaptionWords, regroupBlocks, spreadCollapsedWords } from "../src/captions";
 import type { CaptionBlock, Segment, Word } from "../src/schema";
 
 const word = (text: string, start: number, end: number): Word => ({
@@ -181,5 +181,50 @@ describe("pontuação: fim de frase fecha a legenda", () => {
       suggestedCuts: [],
     });
     expect(blocks.map((b) => b.words.map((w) => w.text).join(" "))).toEqual(["é isso", "Agora o próximo ponto"]);
+  });
+});
+
+describe("captionAt (ponte entre frases)", () => {
+  const FPS = 30;
+  const seg = (id: string, a: number, b: number): Segment => ({ id, sourceId: "src", sourceStart: a, sourceEnd: b });
+  const blk = (id: string, words: Word[]): CaptionBlock => ({ id, sourceId: "src", words });
+  // pausa 2,0–3,0 cortada; a frase A termina em 1,6 (+0,3 de folga = 1,9) e a B começa em 3,06
+  const segments = [seg("s1", 0, 2.0), seg("s2", 3.0, 5)];
+  const A = blk("a", [word("frase", 1.0, 1.3), word("antes", 1.3, 1.6)]);
+  const B = blk("b", [word("frase", 3.06, 3.4), word("depois", 3.4, 3.8)]);
+  const blocks = [A, B];
+  const shown = (f: number) => captionAt(segments, blocks, f, FPS)?.index ?? null;
+
+  it("sem ponte havia quadros sem legenda entre as frases", () => {
+    // q57 = 1,9 s (fim da A); q60 = 2,0 s no final = 3,0 s no bruto (B só em 3,06)
+    expect(captionBlockAt(segments, blocks, 57, FPS)?.index).toBe(0);
+    expect(captionBlockAt(segments, blocks, 60, FPS)).toBeNull();
+    expect(captionBlockAt(segments, blocks, 61, FPS)).toBeNull();
+    expect(captionBlockAt(segments, blocks, 62, FPS)?.index).toBe(1);
+  });
+
+  it("buraco curto: a frase anterior fica, parada no último quadro dela", () => {
+    const seq = [55, 56, 57, 58, 59, 60, 61, 62, 63].map(shown);
+    expect(seq).toEqual([0, 0, 0, 0, 0, 0, 0, 1, 1]);
+    const held = captionAt(segments, blocks, 61, FPS)!;
+    expect(held.frame).toBe(57);
+    expect(held.sourceTime).toBeCloseTo(1.9);
+  });
+
+  it("pausa longa (sem próxima frase perto) continua sem legenda", () => {
+    const far = [A, blk("c", [word("longe", 4.0, 4.4)])];
+    expect(captionAt(segments, far, 61, FPS)).toBeNull();
+    expect(captionAt(segments, far, 75, FPS)).toBeNull();
+  });
+
+  it("fim do vídeo não segura a última frase", () => {
+    expect(captionAt([seg("s1", 0, 3.0)], [A], 57, FPS)?.index).toBe(0);
+    expect(captionAt([seg("s1", 0, 3.0)], [A], 60, FPS)).toBeNull();
+  });
+
+  it("trecho escondido (tela cheia) não vira ponte", () => {
+    const hidden = (t: number) => t >= 1.95 && t < 2.5;
+    expect(captionAt(segments, blocks, 61, FPS, hidden)).toBeNull();
+    expect(captionAt(segments, blocks, 56, FPS, hidden)?.index).toBe(0);
   });
 });

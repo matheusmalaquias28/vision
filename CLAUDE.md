@@ -123,7 +123,10 @@ e é planejado DEPOIS dos cortes, sobre o vídeo final.
   da palavra com `interpolateColors`, saída em fade antes da próxima parte; no
   box a folga da pílula vale para todas as palavras e entra na paginação).
   Modelos prontos no painel (`CAPTION_MODELS` em `StylePanel.tsx`). Na folga
-  depois da última palavra, vale o bloco que começou por último.
+  depois da última palavra, vale o bloco que começou por último. Bloco no ar
+  por quadro = `captionAt` (`captions.ts`): buraco de até
+  `CAPTION_BRIDGE_SECONDS` entre duas frases (depois de um corte sobravam 1–2
+  quadros vazios; no pop a legenda piscava no MP4) segura a anterior parada.
   Pontuação: o Whisper dá as palavras SEM pontuação e o texto corrido COM;
   `markSentenceEnds` (na transcrição) casa os dois e marca
   `word.sentenceEnd`. `groupWordsIntoBlocks` e o reagrupar depois dos cortes

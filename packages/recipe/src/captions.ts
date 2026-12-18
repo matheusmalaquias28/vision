@@ -1,5 +1,5 @@
 import type { CaptionBlock, Segment, Timeline, Word } from "./schema";
-import { isSourceTimeKept, segmentDuration, sourceToOutput } from "./time";
+import { isSourceTimeKept, outputToSource, segmentDuration, sourceToOutput } from "./time";
 
 /** Pausa entre palavras que força um novo bloco de legenda (s) */
 export const DEFAULT_BLOCK_GAP_SECONDS = 0.8;
@@ -522,4 +522,77 @@ export function captionBlockOutputRange(segments: Segment[], block: CaptionBlock
   if (block.start != null) start = sourceToOutputNear(segments, block.sourceId, block.start, "after") ?? start;
   if (block.end != null) end = sourceToOutputNear(segments, block.sourceId, block.end, "before") ?? end;
   return { start, end: Math.max(end, start + 0.01) };
+}
+
+// ─── Bloco no ar em cada quadro ────────────────────────────────────
+
+/**
+ * Maior buraco sem legenda entre duas frases que a ponte cobre (s). Depois de
+ * um corte, a frase anterior termina dentro da pausa cortada e a próxima
+ * começa uns milissegundos depois do início do trecho: sobravam 1–2 quadros
+ * sem legenda. No pop (entrada seca) isso aparecia como legenda piscando no
+ * MP4; nos suaves o fade de saída escondia.
+ */
+export const CAPTION_BRIDGE_SECONDS = 0.15;
+
+/** Bloco no ar: índice em `blocks`, instante de referência dele e o quadro usado */
+export type CaptionPick = { index: number; sourceTime: number; frame: number };
+
+/**
+ * Bloco no ar no quadro `frame` (sem ponte). Blocos com sourceId usam o tempo
+ * do clipe bruto; sourceId null (narração) usa o tempo do vídeo final. Na
+ * folga depois da última palavra o próximo já pode ter começado: vale o que
+ * começou por último. Bloco com todas as palavras cortadas não aparece.
+ */
+export function captionBlockAt(segments: Segment[], blocks: CaptionBlock[], frame: number, fps: number): CaptionPick | null {
+  const outputTime = frame / fps;
+  const st = outputToSource(segments, outputTime);
+  const refTime = (b: CaptionBlock): number | null => {
+    if (b.sourceId === null) return outputTime;
+    if (st === null || st.sourceId !== b.sourceId) return null;
+    return st.seconds;
+  };
+  const startOut = (b: CaptionBlock) => {
+    const t = captionBlockSpan(b).start;
+    return b.sourceId === null ? t : (sourceToOutput(segments, b.sourceId, t) ?? -Infinity);
+  };
+  let best = -1;
+  blocks.forEach((b, i) => {
+    const t = refTime(b);
+    if (t === null) return;
+    const { start, end } = captionBlockSpan(b);
+    if (t >= start && t <= end && (best < 0 || startOut(b) > startOut(blocks[best]))) best = i;
+  });
+  if (best < 0 || keptCaptionWords(segments, blocks[best]).length === 0) return null;
+  return { index: best, sourceTime: refTime(blocks[best])!, frame };
+}
+
+/**
+ * Bloco que a legenda mostra no quadro: `captionBlockAt` + ponte. Num buraco
+ * de até `CAPTION_BRIDGE_SECONDS` entre duas frases, a anterior fica parada
+ * como estava no último quadro dela (nada pisca, nada da próxima frase
+ * aparece antes da hora). `hidden` = instantes sem legenda (tela cheia): não
+ * contam como frase no ar.
+ */
+export function captionAt(
+  segments: Segment[],
+  blocks: CaptionBlock[],
+  frame: number,
+  fps: number,
+  hidden: (outputTime: number) => boolean = () => false
+): CaptionPick | null {
+  const at = (f: number) => (hidden(f / fps) ? null : captionBlockAt(segments, blocks, f, fps));
+  const now = at(frame);
+  if (now || hidden(frame / fps)) return now;
+  const maxGap = Math.max(1, Math.round(CAPTION_BRIDGE_SECONDS * fps));
+  for (let back = 1; back <= maxGap; back++) {
+    const prev = at(frame - back);
+    if (!prev) continue;
+    // buraco = quadros sem legenda entre a frase anterior e a próxima
+    for (let ahead = 1; back + ahead - 1 <= maxGap; ahead++) {
+      if (at(frame + ahead)) return prev;
+    }
+    return null;
+  }
+  return null;
 }
