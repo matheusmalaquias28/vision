@@ -109,9 +109,12 @@ const Media: React.FC<{ overlay: Overlay; fit: "cover" | "contain" }> = ({ overl
     : { width: "100%", height: "100%", objectFit: fit, ...(fit === "cover" ? framingStyle(overlay.framing) : {}) };
   if (overlay.kind !== "video") return <Img src={src} style={style} />;
   // WebM da biblioteca tem canal alfa (personagens recortados, transições chroma)
+  // trecho escolhido do vídeo (mediaStart): o loop repete de lá até o fim do arquivo
+  const from = overlay.mediaStart ?? 0;
   const video = (
     <OffthreadVideo
       src={src}
+      trimBefore={from > 0 ? Math.round(from * fps) : undefined}
       muted
       pauseWhenBuffering
       transparent={/\.webm$/i.test(overlay.file)}
@@ -122,7 +125,7 @@ const Media: React.FC<{ overlay: Overlay; fit: "cover" | "contain" }> = ({ overl
   return media ? (
     // layout="none": sem isso o Loop envolve em AbsoluteFill e o sticker colapsa a 0px
     <Loop
-      durationInFrames={Math.max(1, Math.round(media * fps))}
+      durationInFrames={Math.max(1, Math.round(Math.max(media - from, 0.1) * fps))}
       layout={natural ? "none" : "absolute-fill"}
     >
       {video}

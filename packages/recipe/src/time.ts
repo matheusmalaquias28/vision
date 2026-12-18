@@ -82,6 +82,32 @@ export function isSourceTimeKept(
   return sourceToOutput(segments, sourceId, sourceTime) !== null;
 }
 
+/** Quanto do intervalo [a, b) de um clipe ficou no vídeo final (s) */
+export function keptSourceSeconds(segments: Segment[], sourceId: string, a: number, b: number): number {
+  let kept = 0;
+  for (const s of segments) {
+    if (s.sourceId !== sourceId) continue;
+    kept += Math.max(0, Math.min(b, s.sourceEnd) - Math.max(a, s.sourceStart));
+  }
+  return Math.min(kept, Math.max(0, b - a));
+}
+
+/** Parte mínima da palavra que precisa ficar no vídeo para ela continuar na legenda (s) */
+export const WORD_KEPT_MIN_SECONDS = 0.06;
+
+/**
+ * A palavra [start, end) do clipe continua no vídeo (legenda e texto)? Basta
+ * uma parte audível ficar: corte na timeline que pega só a ponta da palavra
+ * (a waveform nem sempre bate com o tempo do Whisper) não some com ela. Corte
+ * pelo texto e cortes automáticos tiram a palavra inteira: ela some.
+ */
+export function isSourceWordKept(segments: Segment[], sourceId: string, start: number, end: number): boolean {
+  const dur = end - start;
+  if (!(dur > 0)) return isSourceTimeKept(segments, sourceId, start);
+  const kept = keptSourceSeconds(segments, sourceId, start, end);
+  return kept > 1e-6 && kept >= Math.min(WORD_KEPT_MIN_SECONDS, dur / 2) - 1e-9;
+}
+
 /**
  * Remove o intervalo [cutStart, cutEnd] de um clipe específico,
  * dividindo segmentos quando o corte cai no meio de um.

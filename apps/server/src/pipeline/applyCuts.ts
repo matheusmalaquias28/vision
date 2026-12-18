@@ -1,4 +1,4 @@
-import { applyCutSuggestions, applyMotionSfxRules, regroupBlocks, type Recipe } from "@vision/recipe";
+import { applyCutSuggestions, applyMotionSfxRules, captionBlockLimit, regroupBlocks, type Recipe } from "@vision/recipe";
 import { loadCatalog } from "../library/catalog";
 
 /**
@@ -16,7 +16,7 @@ export function applySuggestedCuts(recipe: Recipe, original: Recipe = recipe): R
     ...cut,
     captions: {
       ...cut.captions,
-      blocks: regroupBlocks(cut.captions.blocks, cut.captions.style.maxWordsPerBlock, undefined, cut.timeline),
+      blocks: regroupBlocks(cut.captions.blocks, captionBlockLimit(cut.captions.style), undefined, cut.timeline),
     },
   };
   return applyMotionSfxRules(original, regrouped, loadCatalog().assets);

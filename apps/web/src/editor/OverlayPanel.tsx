@@ -14,6 +14,7 @@ const DEFAULTS = {
   scale: 0.4,
   assetId: null,
   mediaDurationSeconds: null,
+  mediaStart: 0,
   placement: null,
   framing: null,
   titleStyle: DEFAULT_TITLE_STYLE,
@@ -193,6 +194,21 @@ export const OverlayPanel: React.FC<OverlayPanelProps> = ({
               />
             )}
           </Prop>
+          {overlay.kind === "video" && (
+            <Prop
+              label="Trecho do vídeo"
+              hint="De que ponto do arquivo o B-roll começa a tocar. Dividir com a lâmina continua de onde o pedaço anterior parou"
+            >
+              <ScrubNumber
+                value={overlay.mediaStart ?? 0}
+                min={0}
+                max={Math.max(0, (overlay.mediaDurationSeconds ?? 600) - 0.1)}
+                step={0.1}
+                unit="s"
+                onChange={(v) => patch({ mediaStart: Math.round(v * 100) / 100 })}
+              />
+            </Prop>
+          )}
           <Prop label="Layout">
             <Select
               value={overlay.layout}

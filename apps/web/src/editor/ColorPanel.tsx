@@ -1,6 +1,7 @@
 import {
   COLOR_PRESETS,
   isNeutralGrade,
+  segmentColor,
   NEUTRAL_GRADE,
   type ColorGrade,
   type ColorPresetId,
@@ -9,12 +10,14 @@ import {
 } from "@vision/recipe";
 import React, { useState } from "react";
 import { autoColorApi } from "../api";
-import { Prop, Section, Select, Slider } from "../ui/controls";
+import { Prop, Section, Segmented, Select, Slider } from "../ui/controls";
 import { Icon } from "./Icon";
 
 interface ColorPanelProps {
   recipe: Recipe;
   playheadSource: SourceTime | null;
+  /** Trecho selecionado na timeline: dá para ajustar só ele (o take) */
+  segmentId: string | null;
   onChange: (recipe: Recipe) => void;
   /** Segurar "Ver original": o preview mostra o vídeo sem ajuste */
   onCompare: (showOriginal: boolean) => void;
@@ -42,17 +45,28 @@ const sameGrade = (a: ColorGrade, b: ColorGrade) =>
  * automático mede o vídeo no servidor (ffmpeg) e só preenche os controles:
  * o operador vê no preview e ajusta.
  */
-export const ColorPanel: React.FC<ColorPanelProps> = ({ recipe, playheadSource, onChange, onCompare }) => {
+export const ColorPanel: React.FC<ColorPanelProps> = ({ recipe, playheadSource, segmentId, onChange, onCompare }) => {
   const [picked, setPicked] = useState<string | null>(null);
+  const [scopePick, setScopePick] = useState<{ seg: string; scope: "segment" | "source" } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [measured, setMeasured] = useState<Record<string, string>>({});
 
-  // segue o vídeo sob o playhead até o operador escolher outro
-  const sourceId = picked ?? playheadSource?.sourceId ?? recipe.sources[0]?.id ?? null;
+  // trecho selecionado na timeline: o take dele; senão segue o vídeo sob o playhead
+  const seg = segmentId ? recipe.timeline.segments.find((s) => s.id === segmentId) : undefined;
+  const sourceId = seg?.sourceId ?? picked ?? playheadSource?.sourceId ?? recipe.sources[0]?.id ?? null;
   const source = recipe.sources.find((s) => s.id === sourceId) ?? null;
   if (!source) return null;
-  const grade = source.color ?? NEUTRAL_GRADE;
+  // escopo: só este trecho (take) ou o vídeo bruto inteiro; trecho com cor própria abre no trecho
+  const scope: "segment" | "source" = !seg
+    ? "source"
+    : scopePick?.seg === seg.id
+      ? scopePick.scope
+      : seg.color != null
+        ? "segment"
+        : "source";
+  const onSegment = scope === "segment" && seg !== undefined;
+  const grade = (onSegment ? segmentColor(seg, source) : source.color) ?? NEUTRAL_GRADE;
   const multi = recipe.sources.length > 1;
   const label = (i: number) => {
     const s = recipe.sources[i];
@@ -64,14 +78,30 @@ export const ColorPanel: React.FC<ColorPanelProps> = ({ recipe, playheadSource, 
       ...recipe,
       sources: recipe.sources.map((s) => (ids.includes(s.id) ? { ...s, color: g && !isNeutralGrade(g) ? g : null } : s)),
     });
-  const patch = (p: Partial<ColorGrade>) => setGrades([source.id], { ...grade, ...p });
+  /** Cor só do trecho: neutro vira "original aqui" se o vídeo tem ajuste (senão não precisa guardar) */
+  const setSegmentGrade = (g: ColorGrade | null) => {
+    if (!seg) return;
+    const color = g === null ? null : isNeutralGrade(g) && !source.color ? null : g;
+    onChange({
+      ...recipe,
+      timeline: {
+        ...recipe.timeline,
+        segments: recipe.timeline.segments.map((s) => (s.id === seg.id ? { ...s, color } : s)),
+      },
+    });
+  };
+  const setGrade = (g: ColorGrade) => (onSegment ? setSegmentGrade(g) : setGrades([source.id], g));
+  const patch = (p: Partial<ColorGrade>) => setGrade({ ...grade, ...p });
 
   const auto = async (ids: string[]) => {
     setBusy(true);
     setError(null);
     try {
       const { grades } = await autoColorApi(recipe.projectId, ids);
-      onChange({
+      const forSegment = onSegment && ids.length === 1 ? grades[ids[0]]?.grade : undefined;
+      if (forSegment) {
+        setSegmentGrade({ ...forSegment, sharpness: grade.sharpness ?? 0 });
+      } else onChange({
         ...recipe,
         sources: recipe.sources.map((s) => {
           const auto = grades[s.id]?.grade;
@@ -102,10 +132,41 @@ export const ColorPanel: React.FC<ColorPanelProps> = ({ recipe, playheadSource, 
     <Section
       title="Ajuste de cor"
       actions={
-        source.color ? <span className="pill">ajustado</span> : <span className="cr-muted">original</span>
+        onSegment ? (
+          <span className="pill">só este trecho</span>
+        ) : source.color ? (
+          <span className="pill">ajustado</span>
+        ) : (
+          <span className="cr-muted">original</span>
+        )
       }
     >
-      {multi && (
+      {seg && (
+        <Prop label="Aplicar em" hint="Só este trecho muda um take sem mexer nos outros pedaços do mesmo vídeo">
+          <Segmented
+            size="sm"
+            value={scope}
+            options={[
+              { value: "segment", label: "Este trecho" },
+              { value: "source", label: "Vídeo inteiro" },
+            ]}
+            onChange={(v) => setScopePick({ seg: seg.id, scope: v })}
+          />
+          {seg.color != null && (
+            <button
+              className="sm ghost"
+              title="Tira a cor própria do trecho: ele volta a seguir o ajuste do vídeo"
+              onClick={() => {
+                setSegmentGrade(null);
+                setScopePick({ seg: seg.id, scope: "source" });
+              }}
+            >
+              Usar a do vídeo
+            </button>
+          )}
+        </Prop>
+      )}
+      {multi && !seg && (
         <Prop label="Vídeo">
           <Select value={source.id} onChange={(e) => setPicked(e.target.value)}>
             {recipe.sources.map((s, i) => (
@@ -124,7 +185,7 @@ export const ColorPanel: React.FC<ColorPanelProps> = ({ recipe, playheadSource, 
         </button>
         <button
           className="sm"
-          disabled={!source.color}
+          disabled={!source.color && !seg?.color}
           title="Segure para ver o vídeo sem ajuste"
           onPointerDown={() => onCompare(true)}
           onPointerUp={() => onCompare(false)}
@@ -144,7 +205,7 @@ export const ColorPanel: React.FC<ColorPanelProps> = ({ recipe, playheadSource, 
               key={id}
               className={`chip ${sameGrade(grade, p.grade) ? "on" : ""}`}
               title={p.hint}
-              onClick={() => setGrades([source.id], { ...p.grade, sharpness: grade.sharpness ?? 0 })}
+              onClick={() => setGrade({ ...p.grade, sharpness: grade.sharpness ?? 0 })}
             >
               {p.label}
             </button>

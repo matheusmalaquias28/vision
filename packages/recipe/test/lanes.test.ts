@@ -51,49 +51,13 @@ describe("fitInLane / edgeLimits", () => {
 });
 
 describe("enforceLanes", () => {
-  it("motion novo em cima de outro da mesma camada vai para o espaço livre", () => {
+  it("vários motions na mesma camada podem ao mesmo tempo (nada é empurrado)", () => {
     const before = recipe([motion("a", "keyword", 5)]);
-    const after = enforceLanes(before, { ...before, motions: [...before.motions, motion("b", "keyword", 6)] });
-    expect(startOf(after, "b")).toBe(7);
-    expect(startOf(after, "a")).toBe(5);
-  });
-
-  it("camadas diferentes podem ao mesmo tempo (zoom com palavra-chave)", () => {
-    const before = recipe([motion("a", "keyword", 5)]);
-    const next = { ...before, motions: [...before.motions, motion("z", "zoom", 5)] };
+    const next = { ...before, motions: [...before.motions, motion("b", "keyword", 6), motion("z", "zoom", 5)] };
     expect(enforceLanes(before, next)).toBe(next);
-  });
-
-  it("arrastar por cima pula para o lado livre; sem espaço, desfaz", () => {
-    const before = recipe([motion("a", "keyword", 5), motion("b", "keyword", 10)]);
-    const dragged = { ...before, motions: [before.motions[0], { ...before.motions[1], sourceTime: 5.5 }] };
-    expect(startOf(enforceLanes(before, dragged), "b")).toBe(7);
-    const full = recipe([motion("a", "keyword", 0, { durationSeconds: 15 }), motion("c", "keyword", 15, { durationSeconds: 15 }), motion("b", "keyword", 20, { durationSeconds: 1 })]);
-    const blocked = { ...full, motions: full.motions.map((m) => (m.id === "b" ? { ...m, sourceTime: 3 } : m)) };
-    // b estava sobre c (projeto antigo); levado para cima de a sem espaço livre: volta
-    const out = enforceLanes(full, blocked);
-    expect(out.motions.find((m) => m.id === "b")).toBe(full.motions[2]);
-  });
-
-  it("corte não empurra motion (só o que o operador mexeu anda)", () => {
-    const before = recipe([motion("a", "keyword", 5), motion("b", "keyword", 9)]);
-    const segments = applyCutToSegments(before.timeline.segments, "src_01", 6, 9);
-    const next = { ...before, timeline: { ...before.timeline, segments } };
-    expect(enforceLanes(before, next)).toBe(next);
-  });
-
-  it("editar o texto não mexe na posição", () => {
-    const before = recipe([motion("a", "keyword", 5), motion("b", "keyword", 6)]);
-    const next = { ...before, motions: before.motions.map((m) => (m.id === "b" ? { ...m, params: { ...m.params, text: "NOVO" } } : m)) as Motion[] };
-    expect(enforceLanes(before, next)).toBe(next);
-  });
-
-  it("combo anda inteiro", () => {
-    const before = recipe([motion("a", "keyword", 5)]);
-    const combo = [motion("k", "keyword", 6, { group: "g:1" }), motion("e", "emoji", 6.5, { group: "g:1" })];
-    const out = enforceLanes(before, { ...before, motions: [...before.motions, ...combo] });
-    expect(startOf(out, "k")).toBe(7);
-    expect(startOf(out, "e")).toBe(7.5);
+    const dragged = { ...next, motions: next.motions.map((m) => (m.id === "b" ? { ...m, sourceTime: 5.2 } : m)) };
+    expect(enforceLanes(next, dragged)).toBe(dragged);
+    expect(laneSpansFor(dragged, "motion:b")).toEqual([]);
   });
 
   it("overlays e música também não se sobrepõem", () => {

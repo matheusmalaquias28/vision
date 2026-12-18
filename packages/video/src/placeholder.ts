@@ -45,6 +45,7 @@ export const placeholderRecipe: Recipe = {
       highlightColor: "#FFD700",
       position: "bottom-third",
       maxWordsPerBlock: 4,
+      blockBy: "words",
       uppercase: true,
       wordsPerLine: 0,
       maxWidthPct: 85,

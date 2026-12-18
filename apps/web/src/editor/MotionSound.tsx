@@ -9,6 +9,7 @@ import {
   type Asset,
   type Motion,
   type Recipe,
+  MAX_VOLUME,
 } from "@vision/recipe";
 import React, { useEffect, useRef, useState } from "react";
 import { mediaUrl } from "../api";
@@ -91,7 +92,9 @@ export const MotionSoundField: React.FC<{
       </Prop>
     );
   }
-  if (motion.status !== "accepted") {
+  // transição sempre tem som (também a sugerida): dá para ouvir e trocar antes de aceitar
+  const isTransition = motion.kind === "transition";
+  if (motion.status !== "accepted" && !(isTransition && clip)) {
     return (
       <Prop label="Som">
         <span className="prop-hint inline">
@@ -113,7 +116,10 @@ export const MotionSoundField: React.FC<{
   const current = sfx.find((a) => a.id === clip.assetId);
   return (
     <>
-      <Prop label="Som" hint="Clipe na trilha Efeitos: arraste para ajustar o tempo; acompanha o motion se ele mudar de lugar">
+      <Prop
+        label={isTransition ? "Som da transição" : "Som"}
+        hint="Clipe na trilha Efeitos: arraste para ajustar o tempo; acompanha o motion se ele mudar de lugar"
+      >
         <button className={`sm icon ${playing === clip.file ? "primary" : "ghost"}`} title="Ouvir" onClick={() => toggle(clip.file)}>
           <Icon name={playing === clip.file ? "pause" : "play"} size={12} />
         </button>
@@ -121,15 +127,18 @@ export const MotionSoundField: React.FC<{
           {!current && <option value="">{clip.file.split("/").pop()}</option>}
           <SfxOptions motion={motion} sfx={sfx} />
         </Select>
-        <button className="sm icon ghost" title="Tirar o som deste motion" onClick={() => onChange(removeMotionSfx(recipe, motion.id))}>
-          <Icon name="trash" size={12} />
-        </button>
+        {/* toda transição tem o seu som (ensureTransitionSfx): tirar só deixaria voltar o padrão */}
+        {!isTransition && (
+          <button className="sm icon ghost" title="Tirar o som deste motion" onClick={() => onChange(removeMotionSfx(recipe, motion.id))}>
+            <Icon name="trash" size={12} />
+          </button>
+        )}
       </Prop>
       <Prop label="Volume do som">
         <Slider
           value={clip.volume}
           min={0}
-          max={1}
+          max={MAX_VOLUME}
           step={0.01}
           unit="%"
           format={(v) => String(Math.round(v * 100))}

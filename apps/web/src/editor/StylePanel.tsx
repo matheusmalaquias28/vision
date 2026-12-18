@@ -1,4 +1,4 @@
-import { regroupBlocks, type Recipe } from "@vision/recipe";
+import { captionBlockLimit, regroupBlocks, type Recipe } from "@vision/recipe";
 import React from "react";
 import {
   ColorField,
@@ -72,12 +72,16 @@ export const StylePanel: React.FC<StylePanelProps> = ({ recipe, onChange }) => {
     });
   };
 
-  const regroup = () => {
+  /** Redivide os blocos (com o estilo novo, se veio junto: trocar "por frase/por palavras" já reagrupa) */
+  const regroup = (patch: Partial<typeof style> = {}) => {
+    const next = { ...style, ...patch };
     onChange({
       ...recipe,
       captions: {
         ...recipe.captions,
-        blocks: regroupBlocks(recipe.captions.blocks, style.maxWordsPerBlock),
+        style: next,
+        // com a timeline: o limite conta só as palavras que ficaram depois dos cortes
+        blocks: regroupBlocks(recipe.captions.blocks, captionBlockLimit(next), undefined, recipe.timeline),
       },
     });
   };
@@ -199,24 +203,40 @@ export const StylePanel: React.FC<StylePanelProps> = ({ recipe, onChange }) => {
             ))}
           </Select>
         </Prop>
-        <Prop label="Palavras/bloco">
-          <ScrubNumber
-            value={style.maxWordsPerBlock}
-            min={1}
-            max={8}
-            step={1}
-            pxPerStep={12}
-            onChange={(v) => setStyle({ maxWordsPerBlock: v })}
+        <Prop
+          label="Quebrar"
+          hint="Por frase: cada legenda é uma frase inteira (frase longa troca de parte na tela no tempo da fala). Por palavras: até N palavras, sempre fechando no fim da frase"
+        >
+          <Segmented
+            size="sm"
+            value={style.blockBy ?? "words"}
+            options={[
+              { value: "words", label: "Por palavras" },
+              { value: "sentence", label: "Por frase" },
+            ]}
+            onChange={(v) => (recipe.captions.blocks.length > 0 ? regroup({ blockBy: v }) : setStyle({ blockBy: v }))}
           />
-          <button
-            className="sm"
-            onClick={regroup}
-            disabled={recipe.captions.blocks.length === 0}
-            title="Redivide os blocos existentes com esse número de palavras"
-          >
-            Reagrupar
-          </button>
         </Prop>
+        {(style.blockBy ?? "words") === "words" && (
+          <Prop label="Palavras/bloco">
+            <ScrubNumber
+              value={style.maxWordsPerBlock}
+              min={1}
+              max={8}
+              step={1}
+              pxPerStep={12}
+              onChange={(v) => setStyle({ maxWordsPerBlock: v })}
+            />
+            <button
+              className="sm"
+              onClick={() => regroup()}
+              disabled={recipe.captions.blocks.length === 0}
+              title="Redivide os blocos existentes com esse número de palavras"
+            >
+              Reagrupar
+            </button>
+          </Prop>
+        )}
       </Section>
     </>
   );

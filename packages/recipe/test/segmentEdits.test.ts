@@ -90,18 +90,20 @@ describe("extrair áudio", () => {
 
 describe("linha de volume", () => {
   it("dB na altura: 100% em cima, mudo embaixo, música a 12% no meio", () => {
-    expect(volumeToLine(1)).toBe(1);
+    expect(volumeToLine(1.5)).toBe(1);
+    expect(volumeToLine(1)).toBeGreaterThan(0.9);
+    expect(volumeToLine(1)).toBeLessThan(1);
     expect(volumeToLine(0)).toBe(0);
     expect(volumeToLine(0.12)).toBeGreaterThan(0.4);
     expect(volumeToLine(0.12)).toBeLessThan(0.6);
-    expect(lineToVolume(1)).toBe(1);
+    expect(lineToVolume(1)).toBe(1.5);
     expect(lineToVolume(0.01)).toBe(0);
     expect(lineToVolume(-1)).toBe(0);
-    expect(lineToVolume(2)).toBe(1);
+    expect(lineToVolume(2)).toBe(1.5);
   });
 
   it("ida e volta mantém o volume (a 1%)", () => {
-    for (const v of [0.05, 0.12, 0.3, 0.5, 0.8, 1]) expect(lineToVolume(volumeToLine(v))).toBeCloseTo(v, 2);
+    for (const v of [0.05, 0.12, 0.3, 0.5, 0.8, 1, 1.3, 1.5]) expect(lineToVolume(volumeToLine(v))).toBeCloseTo(v, 2);
   });
 
   it("volume do trecho vale no áudio extraído e passa para os pedaços ao dividir", () => {

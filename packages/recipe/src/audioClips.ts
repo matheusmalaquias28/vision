@@ -1,4 +1,4 @@
-import type { AudioClip, Recipe } from "./schema";
+import { MAX_VOLUME, type AudioClip, type Recipe } from "./schema";
 import { outputDuration, segmentDuration } from "./time";
 
 /** Pedaços menores que isso não são criados ao dividir um clipe */
@@ -146,21 +146,24 @@ export function withExtractedAudio(
 /** Piso da linha de volume: abaixo disso a linha encosta embaixo (mudo) */
 const VOLUME_FLOOR_DB = -40;
 
+/** Topo da linha de volume em dB (150% ≈ +3,5 dB) */
+const VOLUME_TOP_DB = 20 * Math.log10(MAX_VOLUME);
+
 /**
- * Linha de volume da timeline: volume 0–1 → altura 0–1 (0 = embaixo/mudo,
- * 1 = em cima/100%). Em dB, como o ouvido percebe: a música a 12% fica no
- * meio da altura, não colada no chão.
+ * Linha de volume da timeline: volume 0–150% → altura 0–1 (0 = embaixo/mudo,
+ * 1 = em cima/150%; 100% fica um pouco abaixo do topo). Em dB, como o ouvido
+ * percebe: a música a 12% fica perto do meio da altura, não colada no chão.
  */
 export function volumeToLine(volume: number): number {
   if (volume <= 0.01) return 0;
-  const db = 20 * Math.log10(Math.min(volume, 1));
-  return Math.min(1, Math.max(0, (db - VOLUME_FLOOR_DB) / -VOLUME_FLOOR_DB));
+  const db = 20 * Math.log10(Math.min(volume, MAX_VOLUME));
+  return Math.min(1, Math.max(0, (db - VOLUME_FLOOR_DB) / (VOLUME_TOP_DB - VOLUME_FLOOR_DB)));
 }
 
 /** Inverso de volumeToLine, arredondado a 1%; perto do chão vira mudo */
 export function lineToVolume(line: number): number {
   const p = Math.min(1, Math.max(0, line));
   if (p < 0.02) return 0;
-  const v = Math.pow(10, (VOLUME_FLOOR_DB * (1 - p)) / 20);
-  return Math.max(0.01, Math.round(v * 100) / 100);
+  const v = Math.pow(10, (VOLUME_FLOOR_DB + p * (VOLUME_TOP_DB - VOLUME_FLOOR_DB)) / 20);
+  return Math.min(MAX_VOLUME, Math.max(0.01, Math.round(v * 100) / 100));
 }

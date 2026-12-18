@@ -1,4 +1,5 @@
 import { duplicateAudioClip, splitAudioClip } from "./audioClips";
+import { overlayMediaAfter } from "./placement";
 import type { AudioClip, Motion, Overlay, Recipe, Segment } from "./schema";
 import { outputDuration, outputToSource, segmentDuration, sourceToOutput, splitSegmentAt } from "./time";
 
@@ -167,7 +168,14 @@ export function splitItemAt(recipe: Recipe, key: string, at: number): Recipe {
     const end = o ? (o.end ?? outputDuration(segments)) : 0;
     if (!o || at - o.start < 0.1 || end - at < 0.1) return recipe;
     const taken = new Set(recipe.overlays.map((x) => x.id));
-    const second: Overlay = { ...o, id: freshId(`${o.id}_`, taken), start: r2(at), enter: null };
+    // B-roll: o 2º pedaço continua o vídeo de onde o 1º parou (não volta ao início)
+    const second: Overlay = {
+      ...o,
+      id: freshId(`${o.id}_`, taken),
+      start: r2(at),
+      enter: null,
+      mediaStart: overlayMediaAfter(o, r2(at) - o.start),
+    };
     return {
       ...recipe,
       overlays: recipe.overlays.flatMap((x) => (x.id === id ? [{ ...x, end: r2(at), exit: null }, second] : [x])),

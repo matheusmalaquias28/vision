@@ -1,5 +1,13 @@
-import type { CaptionBlock, Segment, Timeline, Word } from "./schema";
-import { isSourceTimeKept, outputToSource, segmentDuration, sourceToOutput } from "./time";
+import type { CaptionBlock, CaptionStyle, Segment, Timeline, Word } from "./schema";
+import { isSourceWordKept, outputToSource, segmentDuration, sourceToOutput } from "./time";
+
+/** Teto de palavras de um bloco no modo "por frase" (transcrição antiga sem pontuação não vira um bloco só) */
+export const SENTENCE_BLOCK_MAX_WORDS = 30;
+
+/** Limite de palavras por bloco que o estilo pede (por frase = só a frase/pausa fecha o bloco) */
+export function captionBlockLimit(style: Pick<CaptionStyle, "blockBy" | "maxWordsPerBlock">): number {
+  return style.blockBy === "sentence" ? SENTENCE_BLOCK_MAX_WORDS : style.maxWordsPerBlock;
+}
 
 /** Pausa entre palavras que força um novo bloco de legenda (s) */
 export const DEFAULT_BLOCK_GAP_SECONDS = 0.8;
@@ -214,7 +222,7 @@ function groupWordsAfterCuts(
   let phrase: { word: Word; kept: boolean }[] = [];
   let prevKept: Word | null = null;
   for (const word of words) {
-    const kept = isSourceTimeKept(segments, sourceId, (word.start + word.end) / 2);
+    const kept = isSourceWordKept(segments, sourceId, word.start, word.end);
     if (kept && prevKept) {
       const pauseCut = pauseCuts.some((c) => c.sourceStart >= prevKept!.end - 0.05 && c.sourceEnd <= word.start + 0.05);
       const outPrev = sourceToOutput(segments, sourceId, prevKept.end) ?? sourceToOutput(segments, sourceId, (prevKept.start + prevKept.end) / 2);
@@ -443,7 +451,7 @@ export function paginateWords<W extends { text: string }>(words: W[], o: Paginat
 export function keptCaptionWords(segments: Segment[], block: CaptionBlock): Word[] {
   if (block.sourceId === null) return block.words;
   const sourceId = block.sourceId;
-  return block.words.filter((w) => isSourceTimeKept(segments, sourceId, (w.start + w.end) / 2));
+  return block.words.filter((w) => isSourceWordKept(segments, sourceId, w.start, w.end));
 }
 
 /** Onde [from, to) de um clipe aparece primeiro no vídeo final */

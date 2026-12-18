@@ -54,7 +54,7 @@ app.use(requireAuth);
  * se o Vision editou esse vídeo sozinho, registra a alteração manual.
  * Batimento, render e entrega não mudam a receita.
  */
-const NOT_EDITS = /^\/(activity|render|deliver|analysis)/;
+const NOT_EDITS = /^\/(activity|render|deliver|analysis|apply-look|import-assets)\b/;
 app.use("/api/projects/:id", (req, res, next) => {
   const user = req.user;
   if (req.method !== "GET" && user && !NOT_EDITS.test(req.path)) {

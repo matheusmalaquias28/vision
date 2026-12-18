@@ -4,6 +4,8 @@ import {
   interpretBriefing,
   MAX_ILLUSTRATIONS,
   parseChartItems,
+  pickMotionSfx,
+  setMotionSfx,
   buildComboMotions,
   motionGroupLabel,
   PUNCH_IN_GROUP,
@@ -28,7 +30,8 @@ import {
   videoMotionAccent,
 } from "@vision/recipe";
 import React, { useState } from "react";
-import { mediaUrl, type CreativeReport, type IllustrationJob, type IllustrationReport } from "../api";
+import { mediaUrl, uploadAsset, type CreativeReport, type IllustrationJob, type IllustrationReport } from "../api";
+import { inspectMediaFile } from "./mediaFiles";
 import {
   ColorField,
   Prop,
@@ -436,7 +439,15 @@ export const MotionPanel: React.FC<MotionPanelProps> = ({
               <Segmented
                 value={(selected.params as Record<string, string>)[VARIANT_KEY[selected.kind] ?? "variant"]}
                 options={MOTION_REGISTRY[selected.kind].variants.map((v) => ({ value: v.value, label: v.label, title: v.use }))}
-                onChange={(v) => patchParams(selected, { [VARIANT_KEY[selected.kind] ?? "variant"]: v })}
+                onChange={(v) => {
+                  const key = VARIANT_KEY[selected.kind] ?? "variant";
+                  if (selected.kind !== "transition") return patchParams(selected, { [key]: v });
+                  // transição: o som acompanha o modelo novo (o operador troca depois, se quiser)
+                  const next = { ...selected, status: selected.status === "pending" ? "accepted" : selected.status, params: { ...selected.params, [key]: v } } as Motion;
+                  const withMotion = { ...recipe, motions: recipe.motions.map((m) => (m.id === next.id ? next : m)) };
+                  const sound = pickMotionSfx(next, sfx);
+                  onChange(sound ? setMotionSfx(withMotion, next.id, sound) : withMotion);
+                }}
               />
             </Prop>
           )}
@@ -446,6 +457,8 @@ export const MotionPanel: React.FC<MotionPanelProps> = ({
             <IllustrationImage
               m={selected}
               job={illustrations[selected.id]}
+              projectId={recipe.projectId}
+              onImage={(image) => patchParams(selected, { image })}
               onGenerate={(fresh) => {
                 // gerar à mão também endossa a sugestão
                 if (selected.status === "pending") replace(selected);
@@ -677,9 +690,32 @@ const IllustrationBackgroundField: React.FC<{
 const IllustrationImage: React.FC<{
   m: Extract<Motion, { kind: "illustration" }>;
   job: IllustrationJob | undefined;
+  projectId: string;
+  /** Troca a imagem por um arquivo do computador (sem apagar e inserir de novo) */
+  onImage: (file: string) => void;
   onGenerate: (fresh: boolean) => void;
-}> = ({ m, job, onGenerate }) => {
-  const busy = job?.busy ?? false;
+}> = ({ m, job, projectId, onImage, onGenerate }) => {
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const input = React.useRef<HTMLInputElement>(null);
+  const busy = (job?.busy ?? false) || uploading;
+  const pickFile = async (file: File) => {
+    setUploadError(null);
+    const info = await inspectMediaFile(file);
+    if ("error" in info || info.kind !== "image") {
+      setUploadError("error" in info ? info.error : `${file.name}: escolha uma imagem (PNG, JPG ou WebP)`);
+      return;
+    }
+    setUploading(true);
+    try {
+      const uploaded = await uploadAsset(projectId, file);
+      onImage(uploaded.file);
+    } catch (e) {
+      setUploadError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setUploading(false);
+    }
+  };
   return (
     <Prop label="Imagem">
       <div className="illus-field">
@@ -694,10 +730,30 @@ const IllustrationImage: React.FC<{
             onClick={() => onGenerate(Boolean(m.params.image))}
           >
             <Icon name="sparkles" size={13} />
-            {busy ? "Gerando…" : m.params.image ? "Gerar outra" : "Gerar imagem"}
+            {job?.busy ? "Gerando…" : m.params.image ? "Gerar outra" : "Gerar imagem"}
           </button>
-          {job?.error ? (
-            <span className="illus-error">{job.error}</span>
+          <button
+            className="sm ghost"
+            disabled={busy}
+            title="Troca a imagem por um arquivo do computador (não gasta crédito; fica no mesmo lugar da timeline)"
+            onClick={() => input.current?.click()}
+          >
+            <Icon name="upload" size={13} />
+            {uploading ? "Enviando…" : "Trocar por arquivo…"}
+          </button>
+          <input
+            ref={input}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = "";
+              if (f) void pickFile(f);
+            }}
+          />
+          {uploadError || job?.error ? (
+            <span className="illus-error">{uploadError ?? job?.error}</span>
           ) : (
             <span className="prop-hint inline">
               {m.params.image ? "Mudou a descrição? Gere outra." : "Sem imagem, não aparece no vídeo final."}

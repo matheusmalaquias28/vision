@@ -816,3 +816,35 @@ export const leavePresence = (tabId: string) => {
     void fetch("/api/presence/leave", { method: "POST", body, headers: { "Content-Type": "application/json" }, keepalive: true }).catch(() => undefined);
   }
 };
+
+// ─── Mesmo visual nos outros vídeos da demanda ───────────────────────
+
+export interface SiblingVideo {
+  projectId: string;
+  index: number;
+  title: string | null;
+  codigo: string | null;
+  /** Análise da IA rodando: não dá para aplicar agora */
+  busy: boolean;
+}
+
+export const getSiblingsApi = (id: string) =>
+  fetch(`/api/projects/${id}/siblings`).then((r) =>
+    json<{ demandId: string | null; demandTitle: string | null; videos: SiblingVideo[] }>(r)
+  );
+
+/** Aplica o visual GRAVADO deste projeto nos outros (o editor salva antes) */
+export const applyLookApi = (id: string, targets: string[], parts: string[]) =>
+  fetch(`/api/projects/${id}/apply-look`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ targets, parts }),
+  }).then((r) => json<{ results: { projectId: string; ok: boolean; error?: string }[] }>(r));
+
+/** Arquivos de outro projeto (itens colados): copia para este e devolve { antigo → novo } */
+export const importAssetsApi = (id: string, files: string[]) =>
+  fetch(`/api/projects/${id}/import-assets`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ files }),
+  }).then((r) => json<{ map: Record<string, string> }>(r));

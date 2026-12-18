@@ -14,6 +14,7 @@ import {
   retimeMotion,
   dropTarget,
   edgeLimits,
+  overlayMediaStartForTrim,
   laneSpansFor,
   libraryDropTarget,
   mediaKindOf,
@@ -56,6 +57,7 @@ import {
   type WaveformData,
 } from "../api";
 import { Icon } from "./Icon";
+import { readTakeSettings } from "./takeClipboard";
 import { ASSET_DRAG_TYPE, ASSET_KIND_PREFIX } from "./LibraryPanel";
 
 const MIN_SEGMENT = 0.1;
@@ -84,7 +86,9 @@ export type TimelineItemAction =
   | "delete"
   | "accept"
   | "reject"
-  | "extractAudio";
+  | "extractAudio"
+  | "copySettings"
+  | "pasteSettings";
 
 /** Menu aberto: item clicado ("tipo:id", null = espaço vazio) e o instante sob o cursor */
 interface ContextMenuState {
@@ -667,6 +671,8 @@ export const Timeline: React.FC<TimelineProps> = ({
         }
       } else if (mode === "start") {
         o.start = round2(clamp(o0.start + deltaSec, lim.minStart, end0 - MIN_SEGMENT));
+        // B-roll: aparar a borda esquerda anda o ponto do vídeo junto (a imagem fica no lugar)
+        o.mediaStart = overlayMediaStartForTrim(o0, o.start - o0.start);
       } else {
         o.end = round2(clamp(end0 + deltaSec, o0.start + MIN_SEGMENT, Math.min(duration, lim.maxEnd)));
       }
@@ -1093,13 +1099,20 @@ export const Timeline: React.FC<TimelineProps> = ({
   const sfxClips = recipe.audioClips.filter((c) => c.kind === "sfx");
   const voiceClips = recipe.audioClips.filter((c) => c.kind === "voice");
 
-  // motions: uma sub-linha por camada em uso (câmera, texto, elemento, tela
-  // cheia) — dentro de cada uma nada se sobrepõe (enforceLanes)
-  const motionLayers = MOTION_LAYER_ORDER.filter((l) =>
-    drawnMotions.some((p) => MOTION_REGISTRY[p.motion.kind].layer === l)
-  );
-  const motionRows = Math.max(1, motionLayers.length);
-  const motionRowOf = (m: Motion) => Math.max(0, motionLayers.indexOf(MOTION_REGISTRY[m.kind].layer));
+  // motions: sub-linhas por camada em uso (câmera, texto, elemento, tela
+  // cheia), na ordem das camadas; dois motions da mesma camada ao mesmo tempo
+  // (permitido) descem para outra sub-linha dessa camada
+  const motionRowById = new Map<string, number>();
+  let motionRowCount = 0;
+  for (const layer of MOTION_LAYER_ORDER) {
+    const inLayer = drawnMotions.filter((p) => MOTION_REGISTRY[p.motion.kind].layer === layer);
+    if (inLayer.length === 0) continue;
+    const packed = packRows(inLayer.map((p) => ({ id: p.motion.id, start: p.outputStart, end: p.outputEnd })));
+    for (const { item, row } of packed) motionRowById.set(item.id, motionRowCount + row);
+    motionRowCount += Math.max(...packed.map((x) => x.row)) + 1;
+  }
+  const motionRows = Math.max(1, motionRowCount);
+  const motionRowOf = (m: Motion) => motionRowById.get(m.id) ?? 0;
   // efeitos podem tocar juntos: os sobrepostos descem para outra sub-linha
   const sfxRowOf = new Map(
     packRows(sfxClips.map((c) => ({ id: c.id, start: c.start, end: audioClipEnd(c) }))).map((x) => [x.item.id, x.row])
@@ -1270,6 +1283,13 @@ export const Timeline: React.FC<TimelineProps> = ({
         {editable && item("duplicate", "Duplicar", "layers", "Ctrl D")}
         {splittable && item("split", "Dividir aqui", "fit")}
         {extractable && item("extractAudio", "Extrair áudio", "music")}
+        {kind === "segment" && (
+          <>
+            <div className="ctx-sep" />
+            {item("copySettings", "Copiar ajustes do take", "copy")}
+            {item("pasteSettings", "Colar ajustes", "plus", undefined, readTakeSettings() === null)}
+          </>
+        )}
         {m.key && (
           <>
             <div className="ctx-sep" />

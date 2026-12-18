@@ -20,6 +20,14 @@ export const ColorGradeSchema = z.object({
 
 export type ColorGrade = z.infer<typeof ColorGradeSchema>;
 
+/** Cor que vale no trecho: a dele (take ajustado à parte) ou a do vídeo bruto */
+export function segmentColor(
+  segment: { color?: ColorGrade | null },
+  source: { color: ColorGrade | null } | undefined
+): ColorGrade | null {
+  return segment.color ?? source?.color ?? null;
+}
+
 export const NEUTRAL_GRADE: ColorGrade = { exposure: 1, contrast: 1, saturation: 1, temperature: 0, sharpness: 0 };
 
 export function isNeutralGrade(g: ColorGrade | null | undefined): boolean {

@@ -13,6 +13,7 @@ import {
   activeSplitAt,
   captionHiddenRanges,
   colorFilterCss,
+  segmentColor,
   framingStyle,
   placeMotions,
   segmentFraming,
@@ -47,13 +48,15 @@ const SegmentVideo: React.FC<{
   // volume do trecho (linha de volume na timeline) × volume geral do vídeo
   const volume = originalVolume * (segment.volume ?? 1);
   const trim = Math.round(segment.sourceStart * fps);
-  const temp = temperatureLayer(source.color);
+  // cor do take (trecho ajustado à parte) ou a do vídeo bruto
+  const grade = segmentColor(segment, source);
+  const temp = temperatureLayer(grade);
   // no Player o quadro aparece encolhido: o raio acompanha (no render a escala é 1)
   const viewScale = useCurrentScale();
-  const sharpen = sharpenFilter(source.color, { compositionWidth: width, viewScale });
+  const sharpen = sharpenFilter(grade, { compositionWidth: width, viewScale });
   // id único por trecho: vários trechos ficam montados ao mesmo tempo (premount)
   const sharpenId = `vision-sharpen-${segment.id}`;
-  const filter = [colorFilterCss(source.color), sharpen ? `url(#${sharpenId})` : undefined].filter(Boolean).join(" ");
+  const filter = [colorFilterCss(grade), sharpen ? `url(#${sharpenId})` : undefined].filter(Boolean).join(" ");
   // entrada/saída do trecho (o fundo do quadro aparece por trás: preto)
   const anim = useElementAnim(segment.enter, segment.exit);
   return (
@@ -74,6 +77,8 @@ const SegmentVideo: React.FC<{
           trimBefore={trim}
           volume={enhanced || muted ? 0 : volume}
           muted={enhanced || muted}
+          // Player: volume acima de 100% só toca pelo ganho da Web Audio API
+          useWebAudioApi
           pauseWhenBuffering
           style={{
             width: "100%",
@@ -94,6 +99,7 @@ const SegmentVideo: React.FC<{
           src={mediaSrc(source.enhancedAudio)}
           trimBefore={trim}
           volume={volume}
+          useWebAudioApi
         />
       ) : null}
     </>

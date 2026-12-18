@@ -8,6 +8,7 @@ import {
   type CaptionBlock,
   type Recipe,
   type Word,
+  captionBlockLimit,
 } from "@vision/recipe";
 import { fromRecipePath, projectDir } from "../paths";
 import { ffmpegPath, runOrThrow } from "./ffbin";
@@ -93,7 +94,7 @@ export async function transcribeProject(recipe: Recipe): Promise<Recipe> {
     allBlocks.push(
       ...groupWordsIntoBlocks(
         words,
-        recipe.captions.style.maxWordsPerBlock,
+        captionBlockLimit(recipe.captions.style),
         undefined,
         source.id
       )

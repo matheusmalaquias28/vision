@@ -25,3 +25,5 @@ export * from "./schema";
 export * from "./suggestions";
 export * from "./time";
 export * from "./transcript";
+export * from "./takeSettings";
+export * from "./projectLook";

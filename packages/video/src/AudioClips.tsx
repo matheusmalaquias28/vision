@@ -19,6 +19,8 @@ const ClipAudio: React.FC<{ clip: AudioClip; frames: number }> = ({ clip, frames
     <Audio
       src={mediaSrc(clip.file)}
       volume={volume}
+      // Player: volume acima de 100% (até MAX_VOLUME) só toca pelo ganho da Web Audio API
+      useWebAudioApi
       trimBefore={Math.round(clip.offset * fps)}
       loop={clip.loop}
     />

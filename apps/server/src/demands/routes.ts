@@ -2,7 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import express from "express";
 import { projectDir, projectsDir, recipePath } from "../paths";
-import { loadRecipe, slugify } from "../project";
+import { loadRecipe, saveRecipe, slugify } from "../project";
+import { importForeignFiles, withImportedFiles } from "../assetImport";
+import { applyProjectLook, LOOK_PARTS, takeProjectLook, type LookPart } from "@vision/recipe";
 import { checkClipUpload, clipUpload, createProjectFromUploads, uploadName } from "../uploads";
 import { isAnalyzing, readAnalysis, startAutoAnalysis } from "../creative/autoAnalyze";
 import { isRendering } from "../render/queue";
@@ -10,7 +12,7 @@ import { authUrl, disconnect, driveStatus, handleCallback, uploadToFolder } from
 import { AVERAGE_WINDOW_DAYS, buildDayReport, dayOf, shiftDay, type ProjectInfo } from "./dashboard";
 import { buildPerformanceReport, MAX_PERIOD_DAYS, performanceDataSince } from "./performance";
 import { backfillDueDates, recordWork } from "./tracking";
-import { autoEditEnabled, startAutoEditNow, videoItemsOf } from "./autoEdit";
+import { autoEditEnabled, noteProjectWrite, startAutoEditNow, videoItemsOf } from "./autoEdit";
 import { getStore } from "./store";
 import { deliveryFileName, formatOf } from "./naming";
 import { pieceEvent, sendToBrain } from "./brain";
@@ -355,6 +357,85 @@ demandsRouter.post(
   "/api/demands/:id/notes/resend",
   wrap(async (req, res) => {
     res.json(await resendNote(String(req.params.id), String(req.body?.criadoEm ?? "")));
+  })
+);
+
+// ─── Mesmo visual nos outros vídeos da demanda ───────────────────────
+
+/** Outros vídeos da mesma demanda que já têm projeto (para "aplicar nos outros vídeos") */
+async function siblingsOf(projectId: string) {
+  const store = getStore();
+  const video = await store.findVideoByProject(projectId);
+  if (!video) return null;
+  const demand = await store.getDemand(video.demandId);
+  if (!demand) return null;
+  const items = videoItemsOf(demand);
+  const videos = (await store.listVideos(demand.id))
+    .filter((v) => v.projectId && v.projectId !== projectId)
+    .sort((a, b) => a.index - b.index)
+    .map((v) => ({
+      projectId: v.projectId!,
+      index: v.index,
+      title: items[v.index - 1]?.title ?? null,
+      codigo: v.codigo ?? null,
+      busy: isAnalyzing(v.projectId!),
+    }));
+  return { demandId: demand.id, demandTitle: demand.title, videos };
+}
+
+demandsRouter.get(
+  "/api/projects/:id/siblings",
+  wrap(async (req, res) => {
+    res.json((await siblingsOf(String(req.params.id))) ?? { demandId: null, demandTitle: null, videos: [] });
+  })
+);
+
+demandsRouter.post(
+  "/api/projects/:id/apply-look",
+  wrap(async (req, res) => {
+    const id = String(req.params.id);
+    const parts = (Array.isArray(req.body?.parts) ? req.body.parts : []).filter((p: unknown): p is LookPart =>
+      (LOOK_PARTS as readonly unknown[]).includes(p)
+    );
+    const targets: string[] = Array.isArray(req.body?.targets) ? req.body.targets.map(String) : [];
+    if (parts.length === 0 || targets.length === 0) {
+      res.status(400).json({ error: "Escolha o que aplicar e em quais vídeos" });
+      return;
+    }
+    // o visual sai da receita GRAVADA deste vídeo (o editor salva antes de pedir)
+    const look = takeProjectLook(loadRecipe(id));
+    const allowed = new Set((await siblingsOf(id))?.videos.map((v) => v.projectId) ?? []);
+    const results: { projectId: string; ok: boolean; error?: string }[] = [];
+    for (const target of targets) {
+      if (!allowed.has(target)) {
+        results.push({ projectId: target, ok: false, error: "não é vídeo desta demanda" });
+        continue;
+      }
+      if (isAnalyzing(target)) {
+        results.push({ projectId: target, ok: false, error: "a análise da IA ainda está rodando nele" });
+        continue;
+      }
+      try {
+        const next = withImportedFiles(target, applyProjectLook(loadRecipe(target), look, parts));
+        saveRecipe(next);
+        if (req.user) void noteProjectWrite(target, req.user.name);
+        results.push({ projectId: target, ok: true });
+      } catch (err) {
+        results.push({ projectId: target, ok: false, error: err instanceof Error ? err.message : String(err) });
+      }
+    }
+    res.json({ results });
+  })
+);
+
+/** Colar itens de outro projeto: copia os arquivos dele para este e devolve os caminhos novos */
+demandsRouter.post(
+  "/api/projects/:id/import-assets",
+  wrap(async (req, res) => {
+    const id = String(req.params.id);
+    loadRecipe(id);
+    const files: string[] = Array.isArray(req.body?.files) ? req.body.files.map(String).slice(0, 200) : [];
+    res.json({ map: importForeignFiles(id, files) });
   })
 );
 

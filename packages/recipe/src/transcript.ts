@@ -1,5 +1,5 @@
 import type { CutReason, Recipe, Segment, Word } from "./schema";
-import { isSourceTimeKept } from "./time";
+import { isSourceWordKept } from "./time";
 
 /**
  * Folga mantida antes/depois das palavras vizinhas ao cortar por texto.
@@ -70,8 +70,9 @@ export function wordMid(w: Word): number {
   return (w.start + w.end) / 2;
 }
 
+/** Mesma regra da legenda (`isSourceWordKept`): some só se quase nada dela ficou */
 export function isWordKept(segments: Segment[], w: TranscriptWord): boolean {
-  return isSourceTimeKept(segments, w.sourceId, wordMid(w));
+  return isSourceWordKept(segments, w.sourceId, w.start, w.end);
 }
 
 /**

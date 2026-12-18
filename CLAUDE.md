@@ -44,7 +44,9 @@ e é planejado DEPOIS dos cortes, sobre o vídeo final.
   acelerado), escolhido no editor e enviado em `smart-cuts`.
 - Editor por texto: cortar palavras usa `wordsCutRange` (inclui a pausa
   seguinte); restaurar usa `wordsRestoreRange` + `restoreSourceRange` (só o
-  áudio da palavra). Palavras cortadas somem da legenda no render.
+  áudio da palavra). Palavras cortadas somem da legenda no render. Palavra
+  cortada só EM PARTE (onda nem sempre bate com a fala) continua na legenda:
+  `isSourceWordKept` (`time.ts`) mantém se sobra ≥ min(60 ms, metade dela).
 - Motions (`recipe.motions`): biblioteca FECHADA (18 tipos) desenhada em
   `packages/video/src/Motions.tsx` (+ `ElementsMotions.tsx`: marcação desenhada,
   gráfico, selo e linhas de velocidade adaptados do Remotion Elements; +
@@ -132,6 +134,10 @@ e é planejado DEPOIS dos cortes, sobre o vídeo final.
   `word.sentenceEnd`. `groupWordsIntoBlocks` e o reagrupar depois dos cortes
   fecham o bloco no fim de frase: fim de uma e começo da outra nunca na
   mesma legenda. Transcrição antiga não tem a marca (botão Transcrever refaz).
+  `captions.style.blockBy`: "words" (padrão, até `maxWordsPerBlock`) ou
+  "sentence" (frase inteira por bloco, teto `SENTENCE_BLOCK_MAX_WORDS`; frase
+  longa vira partes pelo `maxLines`). Limite em `captionBlockLimit`, usado
+  na transcrição, no reagrupar depois dos cortes e no painel ("Quebrar").
   Duração do bloco: `start`/`end` opcionais (tempo das palavras; null =
   automático, 1ª palavra → última + 0,3 s), via `captionBlockSpan`. Alças nas
   bordas na timeline (`startCaptionDrag`): esticar por cima do vizinho apara
@@ -150,6 +156,11 @@ e é planejado DEPOIS dos cortes, sobre o vídeo final.
   `POST /api/projects/:id/color/auto` (ffmpeg signalstats em 7 quadros, faixa
   pc/tv do arquivo → `autoGradeFromStats`, conservador: nunca reduz contraste
   nem saturação); não grava, o editor aplica e o operador salva.
+  Cor só de um take: `segment.color` vence a da fonte (`segmentColor`); o
+  painel Cor com um trecho selecionado alterna "Este trecho / Vídeo inteiro".
+  Copiar/colar ajustes de take (enquadramento, cor, volume, entrada/saída;
+  `takeSettings.ts`, guardado no localStorage por `takeClipboard.ts`, vale
+  em outro projeto): painel do trecho e botão direito no trecho.
 - TUDO que a edição aplica aparece na timeline e é editável/removível: nada
   de efeito escondido lido só pela composição. Template/automação materializa
   itens da receita (motions, audioClips, overlays). Ex.: o zoom nos cortes do
@@ -178,9 +189,17 @@ e é planejado DEPOIS dos cortes, sobre o vídeo final.
   `assets/audio-<hash>`) → `withExtractedAudio`: clipe sfx alinhado e o
   trecho fica `muted` (religa no painel do trecho).
 - Linha de volume (`VolumeLine` em `Timeline.tsx`) em todo clipe de áudio:
-  arrastar = `audioClip.volume` ou `segment.volume` (0–1, × `originalVolume`;
-  acima de 1 o Player não toca igual ao MP4). Altura em dB
-  (`volumeToLine`/`lineToVolume`, −40 dB…0), Shift fino, duplo clique 100%.
+  arrastar = `audioClip.volume` ou `segment.volume` (0–150%, `MAX_VOLUME`,
+  × `originalVolume`). Acima de 100% o Player só toca igual ao MP4 porque todo
+  `<Audio>`/`<OffthreadVideo>` usa `useWebAudioApi` (fixo: ligar e desligar
+  deixa o elemento mudo). Altura em dB (`volumeToLine`/`lineToVolume`,
+  −40 dB…+3,5 dB; 100% fica um pouco abaixo do topo), Shift fino, duplo
+  clique 100%. Painel Áudio: "Volume de todos" os efeitos sonoros e, com
+  vários áudios selecionados na timeline, um volume para todos eles.
+- Tratar áudio (`pipeline/enhance.ts`): mede grave/médio/agudo da voz
+  (`measureVoiceBands`, volumedetect por banda) e equaliza para o equilíbrio
+  de referência (`voiceEqGains`, conservador), depois passa-alta 80 Hz,
+  redução de ruído, compressor leve, de-esser e loudnorm −14 LUFS.
   AbsoluteFill do Remotion fixa height 100%: metade precisa de height "50%".
 - Camadas da timeline (`mediaRules.ts`): áudio só em trilha de áudio
   (Música, Efeitos, Áudio do vídeo), nunca com vídeo/texto; vídeo de overlay
@@ -199,7 +218,9 @@ e é planejado DEPOIS dos cortes, sobre o vídeo final.
   mudo: o som é um clipe sfx comum, e TODA transição tem o seu
   (`ensureTransitionSfx`, mesmo com `autoSfx` desligado): roda em todo
   commit, no planner, ao abrir o projeto e antes do render; som segue o
-  status da transição (sugestão → som pendente, só no preview).
+  status da transição (sugestão → som pendente, só no preview). Trocar o
+  modelo no painel aceita a transição e troca o som pelo do modelo novo; o
+  som pode ser escolhido à mão ("Som da transição", sem lixeira).
 - Ilustração (`illustration.ts`, kind `illustration`): imagem gerada na
   API de imagens da OpenAI (`gpt-image-2`, `ILLUSTRATION_MODEL`/`ILLUSTRATION_QUALITY`
   trocam; padrão medium), SEMPRE 1:1 em 1K (1024×1024), estilo colagem de papel
@@ -223,7 +244,8 @@ e é planejado DEPOIS dos cortes, sobre o vídeo final.
   ideias-chave e a imagem, na camada de texto, era sempre recusada); a
   sugestão no caminho sai com o combo; aceito/manual nunca sai. Resultado
   (entraram, saíram, recusas) no log do servidor e em `creative-metrics`. Sem `params.image` não entra no MP4 (o Player mostra um
-  cartão "ainda não gerada").
+  cartão "ainda não gerada"). "Trocar por arquivo…" no painel troca a
+  imagem por uma do computador sem apagar o motion.
   Fundo: `params.background` (plano de fundo da biblioteca em tela cheia atrás
   do cartão; fundo + cartão entram subindo e saem descendo). Toda ilustração
   nova nasce com o BG-3 (`ILLUSTRATION_DEFAULT_BACKGROUND`, via `defaults`/
@@ -322,9 +344,7 @@ e é planejado DEPOIS dos cortes, sobre o vídeo final.
   mídias, sobrepostos descem de sub-linha). O painel de Overlays só tem mídia.
 - `recipe.layerOrder` empilha as camadas visuais (primeira = na frente); a
   composição e a timeline seguem essa ordem.
-- Uma camada nunca tem dois itens ao mesmo tempo (`lanes.ts`): cada camada
-  de motion do registry (câmera, texto, elemento, tela cheia; combo pode ter
-  peças em camadas diferentes), cada LINHA de overlay de mídia
+- Uma camada nunca tem dois itens ao mesmo tempo (`lanes.ts`): cada LINHA de overlay de mídia
   (`overlay.track` 0…`OVERLAY_MAX_TRACK`, padrão 0; a de cima fica na frente
   no render e no split; fundo + transição em linhas diferentes) e música.
   Overlay NOVO que cai em cima de outro sobe para a primeira linha livre
@@ -335,8 +355,11 @@ e é planejado DEPOIS dos cortes, sobre o vídeo final.
   novo ou que MUDOU DE LUGAR e caiu em cima de outro vai para o espaço livre
   mais perto (combo anda inteiro); sem espaço, a mudança é desfeita. Item
   que não mudou fica (corte e edição de texto nunca empurram nada). Bordas
-  arrastadas param no vizinho (`edgeLimits`). Na timeline, motions ganham
-  uma sub-linha por camada em uso; zooms de câmera (`isVideoEffect`, camada
+  arrastadas param no vizinho (`edgeLimits`). Motions ficam FORA dessa regra
+  (pedido do operador): dois na mesma camada ao mesmo tempo podem; na
+  timeline cada camada em uso tem sub-linhas e o sobreposto desce
+  (`packRows` por camada). A IA continua com as regras de
+  `validateComposition`. Zooms de câmera (`isVideoEffect`, camada
   camera, inclusive punch-in) ficam na trilha "Efeitos de vídeo", logo abaixo
   do vídeo; efeitos sonoros PODEM tocar juntos (o som
   acompanha o motion) e só descem para sub-linhas (`packRows`).
@@ -349,6 +372,24 @@ e é planejado DEPOIS dos cortes, sobre o vídeo final.
   exclusiva entre trecho/áudio/overlay/motion. Dividir (menu e lâmina C) vale
   para TODO item: trecho, áudio, overlay/texto, motion (o 2º pedaço ancora no
   corte) e bloco de legenda (cada palavra vai para o lado do meio dela).
+  A cópia também vai para o localStorage (`timelineClipboard.ts`): colar em
+  outra aba ou em OUTRO projeto. De outro projeto, trechos de vídeo não vão
+  (são os brutos de lá) e os arquivos de `media/projects/<outro>/` são
+  copiados para este (`POST /api/projects/:id/import-assets`,
+  `assetImport.ts`: `assets/imp-<hash>-<nome>`) antes de colar.
+- B-roll (overlay de vídeo): `overlay.mediaStart` = de onde o arquivo começa
+  (campo "Trecho do vídeo"; aparar a borda esquerda anda junto,
+  `overlayMediaStartForTrim`). Dividir: o 2º pedaço continua de onde o 1º
+  parou (`overlayMediaAfter`, com o loop), não volta ao início.
+- "Aplicar nos outros vídeos" (barra do topo, vídeo de demanda com 2+
+  vídeos; `ApplyLookDialog.tsx`): `takeProjectLook`/`applyProjectLook`
+  (`projectLook.ts`) levam legenda (estilo, posição, quebra: reagrupa os
+  blocos do outro), ordem das camadas, música (troca a do outro, cortada na
+  duração dele), volumes (fala e efeitos) e cor/som dos motions. Cortes,
+  motions e o texto das legendas não vão. `GET /api/projects/:id/siblings`
+  (outros vídeos com projeto) e `POST .../apply-look` (lê a receita GRAVADA;
+  o editor salva antes; pula vídeo com análise rodando; arquivos de outro
+  projeto copiados com `withImportedFiles`).
 - Vários itens (retângulo no fundo vazio ou Shift/Ctrl+clique,
   `selection.ts`): Delete/menu agem em todos; arrastar QUALQUER um leva o
   grupo inteiro (`moveTimelineItems`, um Ctrl+Z desfaz). Com trecho na

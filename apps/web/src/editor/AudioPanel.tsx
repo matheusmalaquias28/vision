@@ -11,6 +11,7 @@ import {
   type AudioClip,
   type Easing,
   type Recipe,
+  MAX_VOLUME,
 } from "@vision/recipe";
 import React, { useEffect, useState } from "react";
 import {
@@ -40,6 +41,8 @@ interface AudioPanelProps {
   /** Clipe de música/SFX selecionado na timeline */
   selectedClipId: string | null;
   onSelectClip: (id: string | null) => void;
+  /** Vários clipes de áudio selecionados na timeline (retângulo / Shift+clique) */
+  multiAudioIds: string[];
   /** Músicas da biblioteca (com estilo analisado) para "outra música" */
   musicAssets: Asset[];
 }
@@ -53,6 +56,7 @@ export const AudioPanel: React.FC<AudioPanelProps> = ({
   saveIfDirty,
   selectedClipId,
   onSelectClip,
+  multiAudioIds,
   musicAssets,
 }) => {
   /** Faixas já oferecidas nesta sessão: "outra música" não repete */
@@ -63,7 +67,18 @@ export const AudioPanel: React.FC<AudioPanelProps> = ({
   const [error, setError] = useState<string | null>(null);
   const selected = recipe.audioClips.find((c) => c.id === selectedClipId) ?? null;
   const musicCount = recipe.audioClips.filter((c) => c.kind === "music").length;
-  const sfxCount = recipe.audioClips.filter((c) => c.kind === "sfx").length;
+  const sfxClips = recipe.audioClips.filter((c) => c.kind === "sfx");
+  const sfxCount = sfxClips.length;
+  /** Volume que aparece no "de todos": o mais comum entre os clipes (vira o de todos ao mexer) */
+  const commonVolume = (clips: AudioClip[]) => {
+    const count = new Map<number, number>();
+    for (const c of clips) count.set(c.volume, (count.get(c.volume) ?? 0) + 1);
+    return [...count.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0.5;
+  };
+  const sfxVolume = commonVolume(sfxClips);
+  const multiClips = recipe.audioClips.filter((c) => multiAudioIds.includes(c.id));
+  const setVolumes = (ids: Set<string>, v: number) =>
+    onChange({ ...recipe, audioClips: recipe.audioClips.map((c) => (ids.has(c.id) ? { ...c, volume: v } : c)) });
   const noEnhanced = recipe.sources.every((s) => s.enhancedAudio === null);
 
   useEffect(() => {
@@ -121,14 +136,14 @@ export const AudioPanel: React.FC<AudioPanelProps> = ({
           <Slider
             value={recipe.audio.originalVolume}
             min={0}
-            max={1}
+            max={MAX_VOLUME}
             step={0.01}
             unit="%"
             {...pct}
             onChange={(v) => setAudio({ originalVolume: v })}
           />
         </Prop>
-        <Prop label="Áudio tratado" hint="Redução de ruído + volume normalizado">
+        <Prop label="Áudio tratado" hint="Redução de ruído, graves e agudos equilibrados pela medida da voz e volume normalizado (−14 LUFS)">
           <Toggle
             checked={recipe.audio.useEnhanced}
             disabled={noEnhanced}
@@ -145,6 +160,22 @@ export const AudioPanel: React.FC<AudioPanelProps> = ({
           </button>
         </Prop>
       </Section>
+
+      {multiClips.length > 1 && (
+        <Section title={`${multiClips.length} áudios selecionados`}>
+          <Prop label="Volume" hint="Todos os clipes selecionados na timeline ficam com este volume">
+            <Slider
+              value={commonVolume(multiClips)}
+              min={0}
+              max={MAX_VOLUME}
+              step={0.01}
+              unit="%"
+              {...pct}
+              onChange={(v) => setVolumes(new Set(multiClips.map((c) => c.id)), v)}
+            />
+          </Prop>
+        </Section>
+      )}
 
       {selected && (
         <Section
@@ -172,7 +203,7 @@ export const AudioPanel: React.FC<AudioPanelProps> = ({
             <Slider
               value={selected.volume}
               min={0}
-              max={1}
+              max={MAX_VOLUME}
               step={0.01}
               unit="%"
               {...pct}
@@ -299,6 +330,24 @@ export const AudioPanel: React.FC<AudioPanelProps> = ({
           </Prop>
         ) : (
           <p className="note">Coloque arquivos de áudio em media/sfx para aparecerem aqui.</p>
+        )}
+        {sfxCount > 0 && (
+          <Prop
+            label="Volume de todos"
+            hint="Põe todos os efeitos sonoros (inclusive os sons dos motions e das transições) no mesmo volume de uma vez"
+          >
+            <Slider
+              value={sfxVolume}
+              min={0}
+              max={MAX_VOLUME}
+              step={0.01}
+              unit="%"
+              {...pct}
+              onChange={(v) =>
+                onChange({ ...recipe, audioClips: recipe.audioClips.map((c) => (c.kind === "sfx" ? { ...c, volume: v } : c)) })
+              }
+            />
+          </Prop>
         )}
         {sfxCount > 0 && (
           <div className="row">

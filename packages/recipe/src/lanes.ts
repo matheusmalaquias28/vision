@@ -1,14 +1,14 @@
 import { audioClipEnd } from "./audioClips";
 import { MOTION_REGISTRY } from "./motionRegistry";
-import { placeMotions } from "./motions";
 import { OVERLAY_MAX_TRACK, type AudioClip, type Motion, type Overlay, type Recipe } from "./schema";
 import { outputDuration, outputToSource } from "./time";
 
 /**
  * Uma camada da timeline nunca tem dois itens ao mesmo tempo (eles ficavam
- * um por cima do outro na tela e na timeline). Camadas: cada camada de
- * motion do registry (câmera, texto, elemento, tela cheia — um combo tem
- * peças em camadas diferentes e pode), os overlays de mídia e a música. Efeitos
+ * um por cima do outro na tela e na timeline). Camadas: os overlays de mídia
+ * e a música. Motions ficam FORA da regra: o operador pode pôr dois na mesma
+ * camada ao mesmo tempo (a timeline os empilha em sub-linhas da camada; a IA
+ * segue as regras próprias de `validateComposition`). Efeitos
  * sonoros podem tocar juntos (o som de cada motion acompanha o motion): a
  * timeline só os empilha em sub-linhas. Overlays de mídia têm linhas
  * (`overlay.track`): cada linha é uma camada; fundo e transição podem tocar
@@ -42,16 +42,10 @@ export function overlayLane(o: Pick<Overlay, "track">): string {
   return `overlay:${o.track ?? 0}`;
 }
 
-/** Itens de todas as camadas com regra (motions não recusados, overlays, música) */
+/** Itens de todas as camadas com regra (overlays de mídia, música; motions podem se sobrepor) */
 function laneItems(recipe: Recipe): LaneItem[] {
   const total = outputDuration(recipe.timeline.segments);
-  const items: LaneItem[] = placeMotions(recipe, true).map((p) => ({
-    key: `motion:${p.motion.id}`,
-    lane: motionLane(p.motion),
-    group: p.motion.group,
-    start: p.outputStart,
-    end: p.outputEnd,
-  }));
+  const items: LaneItem[] = [];
   for (const o of recipe.overlays) {
     if (o.kind === "title") continue;
     items.push({ key: `overlay:${o.id}`, lane: overlayLane(o), group: null, start: o.start, end: o.end ?? total });

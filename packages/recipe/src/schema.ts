@@ -1,4 +1,10 @@
 import { z } from "zod";
+
+/**
+ * Volume máximo de clipe/trecho/fala (1,5 = 150%): áudio baixo mesmo tratado.
+ * O MP4 aplica no ffmpeg; o Player toca acima de 100% pela Web Audio API.
+ */
+export const MAX_VOLUME = 1.5;
 import { MusicWantSchema } from "./music";
 import { ColorGradeSchema } from "./color";
 import { FramingSchema } from "./framing";
@@ -57,6 +63,12 @@ export const CaptionStyleSchema = z.object({
   highlightColor: z.string().default("#FFD700"),
   position: z.enum(["center", "bottom-third"]).default("bottom-third"),
   maxWordsPerBlock: z.number().int().min(1).max(8).default(4),
+  /**
+   * Como os blocos se dividem: "words" = até `maxWordsPerBlock` palavras
+   * (sempre fechando no fim de frase); "sentence" = uma frase inteira por
+   * bloco (frase longa vira partes na tela pelo `maxLines`, trocadas na fala).
+   */
+  blockBy: z.enum(["words", "sentence"]).default("words"),
   uppercase: z.boolean().default(true),
   wordsPerLine: z.number().int().min(0).max(8).default(0),
   maxWidthPct: z.number().int().min(40).max(100).default(85),
@@ -128,13 +140,18 @@ export const SegmentSchema = z
      * ou cortar o trecho leva o enquadramento para os dois pedaços.
      */
     framing: FramingSchema.nullish(),
+    /**
+     * Ajuste de cor só deste trecho (ausente/null = o do vídeo bruto). Um take
+     * muda sem afetar os outros pedaços do mesmo arquivo; dividir leva para os dois.
+     */
+    color: ColorGradeSchema.nullish(),
     /** Som do trecho desligado (ex.: o áudio foi extraído para a trilha de Efeitos) */
     muted: z.boolean().nullish(),
     /**
      * Volume só deste trecho (ausente/null = 1), multiplicado pelo
-     * `audio.originalVolume`. Até 1: acima disso o Player não reproduz igual ao MP4.
+     * `audio.originalVolume`. Até 150% (`MAX_VOLUME`): áudio baixo mesmo tratado.
      */
-    volume: z.number().min(0).max(1).nullish(),
+    volume: z.number().min(0).max(MAX_VOLUME).nullish(),
   })
   .refine((s) => s.sourceEnd > s.sourceStart, {
     message: "segment: duração deve ser positiva",
@@ -187,7 +204,7 @@ export const AudioClipSchema = z.object({
   duration: z.number().positive(),
   /** Quanto do começo do arquivo é pulado */
   offset: seconds.default(0),
-  volume: z.number().min(0).max(1).default(0.8),
+  volume: z.number().min(0).max(MAX_VOLUME).default(0.8),
   /** Fades relativos ao próprio clipe */
   fadeInSeconds: seconds.default(0),
   fadeOutSeconds: seconds.default(0),
@@ -302,6 +319,12 @@ export const OverlaySchema = z
     assetId: z.string().nullable().default(null),
     /** Duração da mídia; overlay mais longo que isso repete em loop */
     mediaDurationSeconds: z.number().positive().nullable().default(null),
+    /**
+     * Onde o vídeo do overlay começa a tocar, no tempo da própria mídia (s).
+     * Dividir com a lâmina põe no 2º pedaço o ponto onde o 1º parou; aparar a
+     * borda esquerda anda junto. 0 = do início (projetos antigos).
+     */
+    mediaStart: seconds.default(0),
     /** Posição livre (null = usa `position`); ignorada em fullscreen e split */
     placement: PointSchema.nullable().default(null),
     /** Enquadramento da mídia dentro da área (split, PiP, tela cheia); null = centro */

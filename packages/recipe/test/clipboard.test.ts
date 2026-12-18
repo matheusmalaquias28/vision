@@ -3,6 +3,7 @@ import { copyItems, pasteItems, splitItemAt } from "../src/clipboard";
 import { placeMotions } from "../src/motions";
 import { parseRecipe } from "../src/schema";
 import { outputDuration } from "../src/time";
+import { overlayMediaStartForTrim } from "../src/placement";
 
 const recipe = () =>
   parseRecipe({
@@ -141,5 +142,38 @@ describe("clipboard", () => {
       ["fade", null],
       [null, "fade"],
     ]);
+  });
+});
+
+describe("B-roll dividido continua de onde parou", () => {
+  const broll = (o: Record<string, unknown>) => {
+    const r = recipe();
+    return parseRecipe({ ...r, overlays: [{ id: "b1", kind: "video", file: "media/b.mp4", start: 2, end: 8, layout: "fullscreen", ...o }] });
+  };
+
+  it("o 2º pedaço começa no ponto do arquivo onde o 1º parou", () => {
+    const out = splitItemAt(broll({ mediaDurationSeconds: 20 }), "overlay:b1", 5);
+    expect(out.overlays.map((o) => [o.start, o.end, o.mediaStart])).toEqual([
+      [2, 5, 0],
+      [5, 8, 3],
+    ]);
+  });
+
+  it("soma o trecho escolhido e dá a volta quando o vídeo repete", () => {
+    const a = splitItemAt(broll({ mediaDurationSeconds: 20, mediaStart: 4 }), "overlay:b1", 5);
+    expect(a.overlays[1].mediaStart).toBe(7);
+    // arquivo de 2 s em loop: 3 s no ar = 1 volta e meia
+    const b = splitItemAt(broll({ mediaDurationSeconds: 2 }), "overlay:b1", 5);
+    expect(b.overlays[1].mediaStart).toBe(1);
+  });
+
+  it("imagem e projeto antigo continuam do início", () => {
+    expect(recipe().overlays[0].mediaStart).toBe(0);
+  });
+
+  it("aparar a borda esquerda anda o ponto do vídeo junto", () => {
+    const o = broll({ mediaDurationSeconds: 20, mediaStart: 2 }).overlays[0];
+    expect(overlayMediaStartForTrim(o, 1.5)).toBe(3.5);
+    expect(overlayMediaStartForTrim(o, -5)).toBe(0);
   });
 });

@@ -87,6 +87,7 @@ export const TextPanel: React.FC<TextPanelProps> = ({ recipe, selectedId, playhe
       scale: 0.4,
       assetId: null,
       mediaDurationSeconds: null,
+      mediaStart: 0,
       placement: null,
       framing: null,
       titleStyle: headline ? HEADLINE_STYLE : DEFAULT_TITLE_STYLE,

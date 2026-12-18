@@ -111,7 +111,36 @@ export function overlayFromAsset(
     scale,
     assetId: asset.id,
     mediaDurationSeconds: kind === "video" ? media : null,
+    mediaStart: 0,
     placement: null,
     framing: null,
   };
+}
+
+/**
+ * Ponto do arquivo do overlay de vídeo depois de `elapsed` segundos dele no ar.
+ * Com mídia mais curta que o overlay, o render repete [mediaStart, fim do
+ * arquivo], então a posição dá a volta (igual ao áudio, `fileOffsetAfter`).
+ */
+export function overlayMediaAfter(o: Pick<Overlay, "kind" | "mediaStart" | "mediaDurationSeconds">, elapsed: number): number {
+  const from = o.mediaStart ?? 0;
+  if (o.kind !== "video") return 0;
+  const media = o.mediaDurationSeconds;
+  const at = from + Math.max(0, elapsed);
+  if (media && media > from) {
+    const loop = media - from;
+    return Math.round((from + (Math.max(0, elapsed) % loop)) * 1000) / 1000;
+  }
+  return Math.round(at * 1000) / 1000;
+}
+
+/**
+ * Borda esquerda do overlay de vídeo andou `delta` segundos: o ponto do
+ * arquivo anda junto (a imagem que estava em cada instante fica no lugar).
+ * Esticar para antes do começo do arquivo para em 0.
+ */
+export function overlayMediaStartForTrim(o: Pick<Overlay, "kind" | "mediaStart" | "mediaDurationSeconds">, delta: number): number {
+  if (o.kind !== "video") return o.mediaStart ?? 0;
+  if (delta >= 0) return overlayMediaAfter(o, delta);
+  return Math.max(0, Math.round(((o.mediaStart ?? 0) + delta) * 1000) / 1000);
 }

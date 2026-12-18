@@ -34,6 +34,8 @@ import {
   type CutPace,
   type Recipe,
   DEFAULT_TITLE_STYLE,
+  copyTakeSettings,
+  pasteTakeSettings,
 } from "@vision/recipe";
 import { recipeMetadata } from "@vision/video";
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -68,6 +70,8 @@ import {
   type TemplateInfo,
 } from "../api";
 import { Kbd, Select, Tabs, Toggle, useDismiss, useDragScroll } from "../ui/controls";
+import { ApplyLookDialog } from "./ApplyLookDialog";
+import { clipboardFor, onTimelineClipboardChange, readTimelineClipboard, writeTimelineClipboard } from "./timelineClipboard";
 import { AudioPanel } from "./AudioPanel";
 import { initialNarrationDraft, NarrationPanel, type NarrationDraft } from "./NarrationPanel";
 import { CaptionPanel } from "./CaptionPanel";
@@ -80,6 +84,7 @@ import { MotionGallery } from "./MotionGallery";
 import { insertCombo, insertMotion, MotionPanel } from "./MotionPanel";
 import { OverlayPanel } from "./OverlayPanel";
 import { SegmentPanel } from "./SegmentPanel";
+import { readTakeSettings, writeTakeSettings } from "./takeClipboard";
 import { TextPanel } from "./TextPanel";
 import { PipelineStep } from "./PipelineStep";
 import { PlayerPanel } from "./PlayerPanel";
@@ -128,7 +133,11 @@ type InspectorTab = "motions" | "legenda" | "texto" | "audio" | "narracao" | "mi
 
 /** Receita sem ajuste de cor (comparar antes/depois no preview) */
 function withoutColor(recipe: Recipe): Recipe {
-  return { ...recipe, sources: recipe.sources.map((s) => ({ ...s, color: null })) };
+  return {
+    ...recipe,
+    sources: recipe.sources.map((s) => ({ ...s, color: null })),
+    timeline: { ...recipe.timeline, segments: recipe.timeline.segments.map((s) => ({ ...s, color: null })) },
+  };
 }
 
 /** Campo onde o espaço é texto (o atalho de play/pause não vale ali) */
@@ -167,6 +176,7 @@ export const Editor: React.FC<EditorProps> = ({
   useEditTracker(projectId);
   const [recipe, setRecipe] = useState<Recipe | null>(null);
   const [demand, setDemand] = useState<ProjectDemand | null>(null);
+  const [applyLookOpen, setApplyLookOpen] = useState(false);
   const [creativeReport, setCreativeReport] = useState<CreativeReport | null>(null);
   const [fastPathMs, setFastPathMs] = useState<number | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -408,7 +418,8 @@ export const Editor: React.FC<EditorProps> = ({
 
   // ── Área de transferência da timeline (menu do botão direito, Ctrl+C/X/V) ──
   const clipboardRef = useRef<ClipboardData | null>(null);
-  const [hasClipboard, setHasClipboard] = useState(false);
+  const [hasClipboard, setHasClipboard] = useState(() => readTimelineClipboard() !== null);
+  useEffect(() => onTimelineClipboardChange(() => setHasClipboard(readTimelineClipboard() !== null || clipboardRef.current !== null)), []);
 
   /** O que está selecionado como chaves "tipo:id" (vários ou o item único) */
   const selectedKeys = useCallback((): string[] => {
@@ -453,6 +464,8 @@ export const Editor: React.FC<EditorProps> = ({
         const data = copyItems(r, keys);
         if (data) {
           clipboardRef.current = data;
+          // também no navegador: colar em outra aba / outro projeto
+          writeTimelineClipboard(projectId, data);
           setHasClipboard(true);
         }
         if (action === "cut") {
@@ -460,10 +473,29 @@ export const Editor: React.FC<EditorProps> = ({
           selectKeys([]);
         }
       } else if (action === "paste") {
-        if (!clipboardRef.current) return;
-        const out = pasteItems(r, clipboardRef.current, at);
-        apply(out.recipe);
-        selectKeys(out.keys);
+        const stored = readTimelineClipboard() ?? (clipboardRef.current ? { projectId, data: clipboardRef.current } : null);
+        if (!stored) return;
+        // de outro projeto: copia os arquivos para este antes (assíncrono) e cola sobre a receita do momento
+        void clipboardFor(projectId, stored)
+          .then(({ data, droppedSegments }) => {
+            const cur = recipeRef.current;
+            if (!cur) return;
+            if (droppedSegments > 0) {
+              setError(
+                data.items.length > 0
+                  ? "Trechos de vídeo de outro projeto não são colados (são os brutos de lá); o resto entrou."
+                  : "Trechos de vídeo de outro projeto não são colados: são os brutos de lá."
+              );
+            }
+            if (data.items.length === 0) return;
+            const out = pasteItems(cur, data, at);
+            if (out.recipe !== cur) {
+              commit(out.recipe, false);
+              setDirty(true);
+            }
+            selectKeys(out.keys);
+          })
+          .catch((err) => setError(`Não deu para colar: ${err instanceof Error ? err.message : String(err)}`));
       } else if (action === "duplicate") {
         const data = copyItems(r, keys);
         if (!data) return;
@@ -475,6 +507,15 @@ export const Editor: React.FC<EditorProps> = ({
       } else if (action === "delete") {
         apply(deleteTimelineItems(r, selectionFromKeys(keys)).recipe);
         selectKeys([]);
+      } else if (action === "copySettings") {
+        const id = keys.find((k) => k.startsWith("segment:"))?.slice("segment:".length);
+        const data = id ? copyTakeSettings(r, id) : null;
+        if (data) writeTakeSettings(data);
+      } else if (action === "pasteSettings") {
+        // vários trechos selecionados: todos ficam com os ajustes copiados
+        const data = readTakeSettings();
+        const ids = keys.filter((k) => k.startsWith("segment:")).map((k) => k.slice("segment:".length));
+        if (data) apply(pasteTakeSettings(r, ids, data));
       } else if (action === "extractAudio") {
         const key = keys[0] ?? "";
         const [kind, id] = [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)];
@@ -503,7 +544,7 @@ export const Editor: React.FC<EditorProps> = ({
         apply(reviewMotions(r, ids, action === "accept"));
       }
     },
-    [commit, selectKeys]
+    [commit, selectKeys, projectId]
   );
 
   /** Ctrl+D: cópia do item selecionado logo depois dele (e a cópia fica selecionada) */
@@ -591,7 +632,7 @@ export const Editor: React.FC<EditorProps> = ({
         return;
       }
       if (mod && key === "v") {
-        if (!clipboardRef.current) return;
+        if (!clipboardRef.current && !readTimelineClipboard()) return;
         e.preventDefault();
         timelineAction("paste", [], playheadRef.current);
         return;
@@ -1092,6 +1133,7 @@ export const Editor: React.FC<EditorProps> = ({
               scale: isVideo ? 0.45 : 0.38,
               assetId: null,
               mediaDurationSeconds: isVideo ? info.seconds : null,
+              mediaStart: 0,
               placement: null,
               framing: null,
             };
@@ -1183,6 +1225,19 @@ export const Editor: React.FC<EditorProps> = ({
             <strong>{demand.demand.clientName}</strong>
             {demand.demand.title} · vídeo {demand.video.index}/{demand.demand.videoCount}
           </span>
+        )}
+        {demand && demand.demand.videoCount > 1 && (
+          <button
+            className="sm ghost"
+            title="Leva a legenda (fonte, posição…), a ordem das camadas, a música e os volumes deste vídeo para os outros vídeos da demanda"
+            onClick={() => setApplyLookOpen(true)}
+          >
+            <Icon name="copy" size={13} />
+            Aplicar nos outros vídeos
+          </button>
+        )}
+        {applyLookOpen && (
+          <ApplyLookDialog projectId={projectId} saveIfDirty={saveIfDirty} onClose={() => setApplyLookOpen(false)} />
         )}
         {recipe.briefing && (
           <div className="popover-anchor" ref={briefingRef}>
@@ -1479,6 +1534,7 @@ export const Editor: React.FC<EditorProps> = ({
                 saveIfDirty={saveIfDirty}
                 selectedClipId={selectedAudioClip}
                 onSelectClip={selectAudioClip}
+                multiAudioIds={multi?.audio ?? []}
                 musicAssets={musicAssets}
               />
             )}
@@ -1518,6 +1574,7 @@ export const Editor: React.FC<EditorProps> = ({
               <ColorPanel
                 recipe={recipe}
                 playheadSource={playheadSource}
+                segmentId={selectedSegment}
                 onChange={update}
                 onCompare={setShowOriginalColor}
               />

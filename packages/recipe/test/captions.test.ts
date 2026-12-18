@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CAPTION_HOLD_SECONDS, captionAt, captionBlockAt, markSentenceEnds, captionBlockOutputRange, captionBlockSpan, captionHasManualTiming, groupWordsIntoBlocks, keptCaptionWords, regroupBlocks, spreadCollapsedWords } from "../src/captions";
+import { CAPTION_HOLD_SECONDS, captionAt, captionBlockLimit, captionBlockAt, markSentenceEnds, captionBlockOutputRange, captionBlockSpan, captionHasManualTiming, groupWordsIntoBlocks, keptCaptionWords, regroupBlocks, spreadCollapsedWords } from "../src/captions";
 import type { CaptionBlock, Segment, Word } from "../src/schema";
 
 const word = (text: string, start: number, end: number): Word => ({
@@ -226,5 +226,44 @@ describe("captionAt (ponte entre frases)", () => {
     const hidden = (t: number) => t >= 1.95 && t < 2.5;
     expect(captionAt(segments, blocks, 61, FPS, hidden)).toBeNull();
     expect(captionAt(segments, blocks, 56, FPS, hidden)?.index).toBe(0);
+  });
+});
+
+describe("corte na timeline não some com a palavra que ainda se ouve", () => {
+  const seg = (id: string, a: number, b: number): Segment => ({ id, sourceId: "src", sourceStart: a, sourceEnd: b });
+  const block: CaptionBlock = { id: "b", sourceId: "src", words: [word("olá", 1.0, 1.4), word("mundo", 1.4, 2.0)] };
+
+  it("corte que pega só a ponta da palavra (meio dela cortado) mantém a palavra", () => {
+    // corte em 1,6–3,0: "mundo" perde 0,4 dos 0,6 s (o meio dela caiu no corte)
+    const segs = [seg("s1", 0, 1.6), seg("s2", 3.0, 5)];
+    expect(keptCaptionWords(segs, block).map((w) => w.text)).toEqual(["olá", "mundo"]);
+  });
+
+  it("palavra cortada inteira (texto ou corte automático) some", () => {
+    const segs = [seg("s1", 0, 1.4), seg("s2", 2.0, 5)];
+    expect(keptCaptionWords(segs, block).map((w) => w.text)).toEqual(["olá"]);
+  });
+
+  it("sobra de poucos milissegundos não segura a palavra", () => {
+    const segs = [seg("s1", 0, 1.43), seg("s2", 2.0, 5)];
+    expect(keptCaptionWords(segs, block).map((w) => w.text)).toEqual(["olá"]);
+  });
+});
+
+describe("legenda por frase", () => {
+  const w = (text: string, start: number, end = start + 0.3, sentenceEnd = false): Word => ({ text, start, end, ...(sentenceEnd ? { sentenceEnd: true } : {}) });
+  const words = [
+    w("hoje", 0), w("eu", 0.3), w("vou", 0.6), w("falar", 0.9), w("sobre", 1.2), w("aposentadoria", 1.5, 2.1, true),
+    w("fica", 2.2), w("até", 2.5), w("o", 2.8), w("fim", 3.1, 3.4, true),
+  ];
+
+  it("por frase: uma frase inteira por bloco", () => {
+    const limit = captionBlockLimit({ blockBy: "sentence", maxWordsPerBlock: 3 });
+    expect(groupWordsIntoBlocks(words, limit).map((b) => b.words.length)).toEqual([6, 4]);
+  });
+
+  it("por palavras: o limite vale (e o fim da frase continua fechando o bloco)", () => {
+    const limit = captionBlockLimit({ blockBy: "words", maxWordsPerBlock: 3 });
+    expect(groupWordsIntoBlocks(words, limit).map((b) => b.words.length)).toEqual([3, 3, 3, 1]);
   });
 });

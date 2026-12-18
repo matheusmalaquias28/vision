@@ -1,8 +1,19 @@
-import { segmentDuration, segmentFraming, type ElementAnim, type Framing, type Recipe, type Segment } from "@vision/recipe";
-import React from "react";
+import {
+  copyTakeSettings,
+  pasteTakeSettings,
+  segmentDuration,
+  segmentFraming,
+  type ElementAnim,
+  type Framing,
+  type Recipe,
+  type Segment,
+  MAX_VOLUME,
+} from "@vision/recipe";
+import React, { useEffect, useState } from "react";
 import { Prop, Section, Slider, Toggle } from "../ui/controls";
 import { AnimFields } from "./AnimFields";
 import { FramingFields } from "./FramingFields";
+import { onTakeSettingsChange, readTakeSettings, writeTakeSettings } from "./takeClipboard";
 
 interface SegmentPanelProps {
   recipe: Recipe;
@@ -12,6 +23,8 @@ interface SegmentPanelProps {
 
 /** Trecho de vídeo selecionado na timeline: escala/enquadramento, entrada e saída dele */
 export const SegmentPanel: React.FC<SegmentPanelProps> = ({ recipe, segmentId, onChange }) => {
+  const [copied, setCopied] = useState(() => readTakeSettings() !== null);
+  useEffect(() => onTakeSettingsChange(() => setCopied(readTakeSettings() !== null)), []);
   const segments = recipe.timeline.segments;
   const seg = segments.find((s) => s.id === segmentId);
   if (!seg) return null;
@@ -56,7 +69,7 @@ export const SegmentPanel: React.FC<SegmentPanelProps> = ({ recipe, segmentId, o
             <Slider
               value={seg.volume ?? 1}
               min={0}
-              max={1}
+              max={MAX_VOLUME}
               step={0.01}
               unit="%"
               format={(v) => String(Math.round(v * 100))}
@@ -80,6 +93,35 @@ export const SegmentPanel: React.FC<SegmentPanelProps> = ({ recipe, segmentId, o
               Aplicar a todos os trechos
             </button>
           )}
+        </div>
+      </Section>
+      <Section key={`${seg.id}-copy`} title="Trecho do vídeo · copiar ajustes">
+        <p className="prop-hint">
+          Escala, enquadramento, cor, volume e entrada/saída deste take. Cola em outro trecho, até de outro projeto
+          (também no botão direito da timeline).
+        </p>
+        <div className="row row-end">
+          <button
+            className="sm"
+            title="Guarda os ajustes deste trecho para colar em outro"
+            onClick={() => {
+              const data = copyTakeSettings(recipe, seg.id);
+              if (data) writeTakeSettings(data);
+            }}
+          >
+            Copiar ajustes
+          </button>
+          <button
+            className="sm"
+            disabled={!copied}
+            title={copied ? "Aplica neste trecho os ajustes copiados" : "Copie os ajustes de um trecho primeiro"}
+            onClick={() => {
+              const data = readTakeSettings();
+              if (data) onChange(pasteTakeSettings(recipe, [seg.id], data));
+            }}
+          >
+            Colar ajustes
+          </button>
         </div>
       </Section>
       <Section key={seg.id} title="Trecho do vídeo · entrada e saída">
