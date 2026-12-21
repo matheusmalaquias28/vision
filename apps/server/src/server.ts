@@ -14,6 +14,7 @@ import { purgeInfo, rawMissing, scheduleRetention } from "./retention";
 import { autoColorGrades } from "./pipeline/colorStats";
 import { normalizeVideo } from "./pipeline/normalize";
 import { enhanceAudio } from "./pipeline/enhance";
+import { monoAudio } from "./pipeline/mono";
 import { extractAudio, ExtractAudioError } from "./pipeline/extractAudio";
 import { NarrationError, generateNarrationTake, parseNarrationRequest } from "./pipeline/narration";
 import { probeVideo } from "./pipeline/probe";
@@ -316,6 +317,17 @@ app.post("/api/projects/:id/enhance", async (req, res, next) => {
   }
 });
 
+// Áudio mono: a mesma fala nos dois lados (vídeo que chega com som de um lado só)
+app.post("/api/projects/:id/mono", async (req, res, next) => {
+  try {
+    const updated = await monoAudio(loadRecipe(req.params.id));
+    saveRecipe(updated);
+    res.json(updated);
+  } catch (err) {
+    next(err);
+  }
+});
+
 // Narração (aba Narração): gera para ouvir antes, sem mexer na receita; o
 // editor põe na timeline (trilha Narração) se gostar
 app.post("/api/projects/:id/narration", async (req, res, next) => {
@@ -474,6 +486,7 @@ app.post(
           height: probe.height,
           fps: probe.fps,
           enhancedAudio: null,
+          mono: null,
           color: null,
           framing: null,
         },

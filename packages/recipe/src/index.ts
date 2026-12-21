@@ -6,6 +6,7 @@ export * from "./color";
 export * from "./framing";
 export * from "./library";
 export * from "./migrate";
+export * from "./monoAudio";
 export * from "./motions";
 export * from "./motionRegistry";
 export * from "./motionCombos";

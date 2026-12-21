@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   migrateRecipeData,
+  NEW_CAPTION_STYLE,
   parseRecipe,
   type Recipe,
   type Source,
@@ -72,6 +73,7 @@ export async function createProject(
       height: probe.height,
       fps: probe.fps,
       enhancedAudio: null,
+      mono: null,
       color: null,
       framing: null,
     });
@@ -93,7 +95,7 @@ export async function createProject(
       })),
       suggestedCuts: [],
     },
-    captions: { style: {}, blocks: [] },
+    captions: { style: { ...NEW_CAPTION_STYLE }, blocks: [] },
     overlays: [],
     audioClips: [],
     audio: { originalVolume: 1, useEnhanced: false, narration: null },

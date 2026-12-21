@@ -12,12 +12,15 @@ import {
   type Easing,
   type Recipe,
   MAX_VOLUME,
+  MONO_FROM_LABEL,
+  sourcesWithoutMono,
 } from "@vision/recipe";
 import React, { useEffect, useState } from "react";
 import {
   enhanceAudioApi,
   listMusic,
   listSfx,
+  monoAudioApi,
   type MusicTrack,
 } from "../api";
 import { Prop, ScrubNumber, Section, Select, Slider, Toggle } from "../ui/controls";
@@ -93,10 +96,13 @@ export const AudioPanel: React.FC<AudioPanelProps> = ({
     try {
       const saved = await saveIfDirty();
       const done = await enhanceAudioApi(recipe.projectId);
-      const files = new Map(done.sources.map((s) => [s.id, s.enhancedAudio]));
+      const files = new Map(done.sources.map((s) => [s.id, s]));
       onServerPatch(saved, (cur) => ({
         ...cur,
-        sources: cur.sources.map((s) => (files.has(s.id) ? { ...s, enhancedAudio: files.get(s.id) ?? s.enhancedAudio } : s)),
+        sources: cur.sources.map((s) => {
+          const d = files.get(s.id);
+          return d ? { ...s, enhancedAudio: d.enhancedAudio ?? s.enhancedAudio, mono: d.mono ?? s.mono } : s;
+        }),
         audio: { ...cur.audio, useEnhanced: done.audio.useEnhanced },
       }));
     } catch (e) {
@@ -105,6 +111,28 @@ export const AudioPanel: React.FC<AudioPanelProps> = ({
       setBusy(null);
     }
   };
+
+  /** Áudio mono: a primeira vez gera os arquivos no servidor; depois liga e desliga na hora */
+  const makeMono = async () => {
+    setBusy("mono");
+    setError(null);
+    try {
+      const saved = await saveIfDirty();
+      const done = await monoAudioApi(recipe.projectId);
+      const files = new Map(done.sources.map((s) => [s.id, s.mono]));
+      onServerPatch(saved, (cur) => ({
+        ...cur,
+        sources: cur.sources.map((s) => ({ ...s, mono: files.get(s.id) ?? s.mono })),
+        audio: { ...cur.audio, useMono: true },
+      }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+  const monoMissing = sourcesWithoutMono(recipe).length;
+  const monoFrom = [...new Set(recipe.sources.flatMap((s) => (s.mono ? [s.mono.from] : [])))];
 
   const setAudio = (patch: Partial<Recipe["audio"]>) =>
     onChange({ ...recipe, audio: { ...recipe.audio, ...patch } });
@@ -159,6 +187,34 @@ export const AudioPanel: React.FC<AudioPanelProps> = ({
             {busy === "enhance" ? "Tratando…" : noEnhanced ? "Tratar" : "Tratar de novo"}
           </button>
         </Prop>
+        <Prop label="Áudio mono" hint="Para vídeo com o som saindo de um lado só: a mesma fala nos dois lados, no preview e no MP4. Vale para todos os vídeos do projeto">
+          <Toggle
+            checked={recipe.audio.useMono}
+            disabled={busy !== null}
+            onChange={(v) => (v && monoMissing > 0 ? void makeMono() : setAudio({ useMono: v }))}
+            label="Áudio mono"
+          />
+          {busy === "mono" ? (
+            <span className="cr-muted">Preparando…</span>
+          ) : (
+            recipe.audio.useMono &&
+            monoMissing > 0 && (
+              <button className="sm" disabled={busy !== null} title="Vídeo inserido depois de ligar o mono" onClick={makeMono}>
+                Aplicar nos vídeos novos ({monoMissing})
+              </button>
+            )
+          )}
+        </Prop>
+        {recipe.audio.useMono && monoFrom.length > 0 && (
+          <p className="prop-hint">
+            {recipe.sources.length === 1 || monoFrom.length === 1
+              ? `Neste projeto: ${MONO_FROM_LABEL[monoFrom[0]]}.`
+              : recipe.sources
+                  .filter((s) => s.mono)
+                  .map((s) => `${s.name || s.file.split("/").pop()}: ${MONO_FROM_LABEL[s.mono!.from]}`)
+                  .join(" · ")}
+          </p>
+        )}
       </Section>
 
       {multiClips.length > 1 && (

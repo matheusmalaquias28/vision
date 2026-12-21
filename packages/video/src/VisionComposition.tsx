@@ -17,6 +17,7 @@ import {
   framingStyle,
   placeMotions,
   segmentFraming,
+  sourceAudioFile,
   sharpenFilter,
   temperatureLayer,
   zoomAt,
@@ -37,13 +38,13 @@ const SegmentVideo: React.FC<{
   source: Source;
   segment: Segment;
   originalVolume: number;
-  useEnhanced: boolean;
+  /** som que toca no lugar do som do vídeo (tratado e/ou mono); null = o do vídeo */
+  audioFile: string | null;
   /** cópia leve do bruto (só no editor) */
   proxyFile?: string;
-}> = ({ source, segment, originalVolume, useEnhanced, proxyFile }) => {
+}> = ({ source, segment, originalVolume, audioFile, proxyFile }) => {
   const { fps, width } = useVideoConfig();
-  const enhanced = useEnhanced && source.enhancedAudio !== null;
-  // trecho mudo (som extraído para a trilha de Efeitos): nem o original nem o tratado
+  // trecho mudo (som extraído para a trilha de Efeitos): nem o original nem o tratado/mono
   const muted = segment.muted === true;
   // volume do trecho (linha de volume na timeline) × volume geral do vídeo
   const volume = originalVolume * (segment.volume ?? 1);
@@ -75,8 +76,8 @@ const SegmentVideo: React.FC<{
         <OffthreadVideo
           src={mediaSrc(proxyFile ?? source.file)}
           trimBefore={trim}
-          volume={enhanced || muted ? 0 : volume}
-          muted={enhanced || muted}
+          volume={audioFile || muted ? 0 : volume}
+          muted={audioFile !== null || muted}
           // Player: volume acima de 100% só toca pelo ganho da Web Audio API
           useWebAudioApi
           pauseWhenBuffering
@@ -94,9 +95,11 @@ const SegmentVideo: React.FC<{
           <AbsoluteFill style={{ backgroundColor: temp.color, opacity: temp.opacity, mixBlendMode: "soft-light" }} />
         )}
       </AbsoluteFill>
-      {enhanced && !muted && source.enhancedAudio ? (
+      {audioFile && !muted ? (
         <Audio
-          src={mediaSrc(source.enhancedAudio)}
+          // a chave remonta o áudio ao ligar/desligar tratado e mono no Player
+          key={audioFile}
+          src={mediaSrc(audioFile)}
           trimBefore={trim}
           volume={volume}
           useWebAudioApi
@@ -156,7 +159,7 @@ export const VisionComposition: React.FC<VisionCompositionProps> = ({
           source={source}
           segment={seg}
           originalVolume={recipe.audio.originalVolume}
-          useEnhanced={recipe.audio.useEnhanced}
+          audioFile={sourceAudioFile(source, recipe.audio)}
           proxyFile={mediaProxies?.[source.file]}
         />
       </Sequence>

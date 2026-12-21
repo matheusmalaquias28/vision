@@ -1724,7 +1724,7 @@ export const Timeline: React.FC<TimelineProps> = ({
           ))}
 
           {/* áudio do vídeo: mesmos trechos da trilha de vídeo (cortar um corta o outro) */}
-          {head("trk-video-audio", "Áudio do vídeo", recipe.audio.useEnhanced ? "tratado" : "")}
+          {head("trk-video-audio", "Áudio do vídeo", recipe.audio.useMono ? "mono" : recipe.audio.useEnhanced ? "tratado" : "")}
           <div className={`tl-lane ${laneDrop("videoAudio")} ${segDrag ? "reordering" : ""}`} data-track="videoAudio" onPointerDown={laneDown}>
             {segSlot}
             {segments.map((seg, i) => {

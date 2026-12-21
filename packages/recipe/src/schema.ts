@@ -92,6 +92,18 @@ export const CaptionStyleSchema = z.object({
 });
 
 /**
+ * Predefinição da legenda de projeto NOVO (gravada em `createProject`). Fica à
+ * parte dos padrões do schema, que valem para projeto antigo sem o campo e não
+ * mudam (ele renderiza igual).
+ */
+export const NEW_CAPTION_STYLE = {
+  fontFamily: "Poppins",
+  fontWeight: 600,
+  uppercase: false,
+  animation: "smooth",
+} as const satisfies Partial<z.infer<typeof CaptionStyleSchema>>;
+
+/**
  * Efeitos padronizados de entrada e saída de um elemento da timeline (trecho
  * de vídeo, overlay, texto). Biblioteca fechada: a curva sai de `animations.ts`.
  * fade · slide-*: desliza na direção do nome · zoom-in: cresce · zoom-out:
@@ -236,6 +248,8 @@ export const AudioSchema = z.object({
   originalVolume: z.number().min(0).max(2).default(1),
   /** Usa o áudio tratado (enhancedAudio das fontes) no lugar do original */
   useEnhanced: z.boolean().default(false),
+  /** Mesma fala nos dois lados (`source.mono`), para vídeo que chega com o som de um lado só */
+  useMono: z.boolean().default(false),
   narration: NarrationSchema.nullable().default(null),
 });
 
@@ -250,6 +264,18 @@ export const SourceSchema = z.object({
   fps: z.number().positive(),
   /** Áudio tratado (denoise+loudnorm) gerado pelo pipeline; null = não gerado */
   enhancedAudio: z.string().nullable().default(null),
+  /**
+   * Áudio mono gerado pelo pipeline (toca com `audio.useMono`); null = não gerado.
+   * `enhanced` = o mesmo, tratado; `from` = lado de onde saiu; vídeo sem som: file null
+   */
+  mono: z
+    .object({
+      file: z.string().nullable(),
+      enhanced: z.string().nullable().default(null),
+      from: z.enum(["left", "right", "both", "none"]),
+    })
+    .nullable()
+    .default(null),
   /** Ajuste de cor deste vídeo (LOG/flat, exposição…); null = original */
   color: ColorGradeSchema.nullable().default(null),
   /** Enquadramento (subir/descer, zoom) quando o vídeo é cortado para caber, ex. no split; null = centro */

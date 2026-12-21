@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { migrateRecipeData } from "../src/migrate";
-import { RecipeSchema, parseRecipe } from "../src/schema";
+import { CaptionStyleSchema, NEW_CAPTION_STYLE, RecipeSchema, parseRecipe } from "../src/schema";
 
 function validRecipe() {
   return {
@@ -257,6 +257,18 @@ describe("layerOrder", () => {
     expect(RecipeSchema.safeParse(raw).success).toBe(false);
     raw.layerOrder = ["captions", "video", "overlays"];
     expect(RecipeSchema.safeParse(raw).success).toBe(false);
+  });
+});
+
+describe("predefinição da legenda de projeto novo", () => {
+  it("Poppins SemiBold, sem caixa alta, entrada suave; projeto antigo sem o campo não muda", () => {
+    expect(CaptionStyleSchema.parse(NEW_CAPTION_STYLE)).toMatchObject({
+      fontFamily: "Poppins",
+      fontWeight: 600,
+      uppercase: false,
+      animation: "smooth",
+    });
+    expect(CaptionStyleSchema.parse({})).toMatchObject({ fontWeight: 900, uppercase: true, animation: "pop" });
   });
 });
 

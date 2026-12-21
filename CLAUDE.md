@@ -115,7 +115,11 @@ e é planejado DEPOIS dos cortes, sobre o vídeo final.
   (`previewPending`); o render ignora. Painel Áudio: Aceitar / Outra música
   (`swapMusicClip`, próxima do ranking) / Recusar. Trilha já aceita ou posta à
   mão não é trocada. "sem música/trilha" no briefing desliga.
-- Legenda com TAMANHO FIXO (padrão Poppins 900, contorno 6px): nunca encolher
+- Legenda de projeto NOVO nasce com `NEW_CAPTION_STYLE` (`schema.ts`: Poppins
+  600, sem caixa alta, animação smooth; gravado em `createProject`; é o modelo
+  "Suave" do painel). Os padrões do `CaptionStyleSchema` (900, caixa alta, pop)
+  valem só para projeto antigo sem o campo: não mudar.
+- Legenda com TAMANHO FIXO (contorno 6px): nunca encolher
   a fonte por frase (`autoFit` é obsoleto e ignorado). Frase que não cabe em
   `maxLines` linhas vira partes equilibradas (`paginateWords` em
   `captions.ts`, medida injetada; no render `measureText` só depois de
@@ -169,7 +173,8 @@ e é planejado DEPOIS dos cortes, sobre o vídeo final.
 - Som dos motions (`motionSfx.ts`): clipe sfx comum em `audioClips` com
   `motionId` — o operador move, troca, muda volume ou apaga sem mexer no
   motion. Estilo pelo tipo/variante (`sfxStyleFor` → `SFX_STYLES`, nomes da
-  biblioteca; sem IA). `applyMotionSfxRules(antes, depois)` roda em todo
+  biblioteca; sem IA). Só efeitos rápidos e dinâmicos: impacto grave/longo
+  (Deep Hit, BOOM) nunca entra sozinho; zoom punch usa whoosh rápido. `applyMotionSfxRules(antes, depois)` roda em todo
   `commit` do editor: motion apagado/recusado leva o som, motion que mudou de
   lugar (arrasto/corte) leva o som com a mesma distância, motion recém-aceito
   ou inserido ganha som se `motionStyle.autoSfx`. Zooms "punch-in" não têm som.
@@ -184,6 +189,14 @@ e é planejado DEPOIS dos cortes, sobre o vídeo final.
   `framingStyle` vira pelo centro e "esquerda/direita" vale para a imagem
   espelhada; sticker (sem enquadramento) usa `mirrorStyle`. Centralizar
   não desfaz o espelhar.
+- Áudio mono (chave na aba Áudio → Fala, para vídeo que chega com o som de um
+  lado só): `POST /api/projects/:id/mono` (`pipeline/mono.ts`) mede esquerda,
+  direita e a soma (`pickMonoSide`: um lado ≥ 10 dB mais fraco, ou lados que se
+  cancelam, = usa só o lado bom, no volume original; senão média) e grava
+  `mono-<source>.m4a` em `source.mono` {file, enhanced, from}; o bruto não
+  muda. `audio.useMono` liga/desliga sem refazer. Com "Tratar", o tratamento é
+  refeito sobre o mono (`mono.enhanced`), em qualquer ordem. Quem decide o som
+  que toca é `sourceAudioFile` (`monoAudio.ts`), igual no preview e no MP4.
 - Extrair áudio (botão direito num trecho ou overlay de vídeo):
   `POST /api/projects/:id/extract-audio` (`pipeline/extractAudio.ts`, m4a em
   `assets/audio-<hash>`) → `withExtractedAudio`: clipe sfx alinhado e o

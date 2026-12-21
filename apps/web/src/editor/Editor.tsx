@@ -521,9 +521,11 @@ export const Editor: React.FC<EditorProps> = ({
         const [kind, id] = [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)];
         const item = kind === "segment" ? ({ kind: "segment", id } as const) : ({ kind: "overlay", id } as const);
         const seg = r.timeline.segments.find((s) => s.id === id);
+        const src = r.sources.find((s) => s.id === seg?.sourceId);
         const file =
           kind === "segment"
-            ? r.sources.find((s) => s.id === seg?.sourceId)?.file
+            ? // áudio mono ligado: extrai já com a fala nos dois lados
+              ((r.audio.useMono && src?.mono?.file) || src?.file)
             : r.overlays.find((o) => o.id === id)?.file;
         if (!file) return;
         setError(null);

@@ -85,6 +85,10 @@ export const enhanceAudioApi = (id: string) =>
     json<Recipe>(r)
   );
 
+/** Áudio mono: a mesma fala nos dois lados (vídeo com som de um lado só) */
+export const monoAudioApi = (id: string) =>
+  fetch(`/api/projects/${id}/mono`, { method: "POST" }).then((r) => json<Recipe>(r));
+
 /** Gera a narração para ouvir antes (não muda a receita) */
 export const generateNarrationApi = (id: string, req: NarrationRequest) =>
   fetch(`/api/projects/${id}/narration`, {

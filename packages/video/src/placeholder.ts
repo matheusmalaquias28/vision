@@ -17,6 +17,7 @@ export const placeholderRecipe: Recipe = {
       height: 1920,
       fps: 30,
       enhancedAudio: null,
+      mono: null,
     color: null,
     framing: null,
     },
@@ -57,6 +58,6 @@ export const placeholderRecipe: Recipe = {
     },
     blocks: [],
   },
-  audio: { originalVolume: 1, useEnhanced: false, narration: null },
+  audio: { originalVolume: 1, useEnhanced: false, useMono: false, narration: null },
   render: { width: 1080, height: 1920, fps: 30, codec: "h264" },
 };

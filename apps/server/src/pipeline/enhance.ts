@@ -68,10 +68,18 @@ export async function measureVoiceBands(file: string): Promise<VoiceBands> {
   return { low, mid, high };
 }
 
+/** Trata um arquivo (vídeo ou áudio) e grava o resultado em `outAbs` */
+export async function enhanceFile(input: string, outAbs: string): Promise<void> {
+  const gains = voiceEqGains(await measureVoiceBands(input));
+  console.log(`[enhance] ${path.basename(outAbs)}: grave ${gains.low} dB, agudo ${gains.high} dB`);
+  await runOrThrow(ffmpegPath, ["-y", "-nostdin", "-i", input, "-vn", "-af", enhanceFilter(gains), "-c:a", "aac", "-b:a", "192k", outAbs]);
+}
+
 /**
  * Trata o áudio de cada fonte (redução de ruído, equalização medida da voz,
  * compressão e loudness de fala). Gera um arquivo por fonte e grava o caminho
  * em source.enhancedAudio; o render usa quando audio.useEnhanced está ligado.
+ * Fonte com áudio mono ganha também o mono tratado.
  */
 export async function enhanceAudio(recipe: Recipe): Promise<Recipe> {
   const dir = projectDir(recipe.projectId);
@@ -79,10 +87,14 @@ export async function enhanceAudio(recipe: Recipe): Promise<Recipe> {
   for (const source of recipe.sources) {
     const input = fromRecipePath(source.file);
     const outAbs = path.join(dir, `enhanced-${source.id}.m4a`);
-    const gains = voiceEqGains(await measureVoiceBands(input));
-    console.log(`[enhance] ${source.id}: grave ${gains.low} dB, agudo ${gains.high} dB`);
-    await runOrThrow(ffmpegPath, ["-y", "-nostdin", "-i", input, "-vn", "-af", enhanceFilter(gains), "-c:a", "aac", "-b:a", "192k", outAbs]);
-    sources.push({ ...source, enhancedAudio: toRecipePath(outAbs) });
+    await enhanceFile(input, outAbs);
+    let mono = source.mono;
+    if (mono?.file) {
+      const monoAbs = path.join(dir, `mono-enhanced-${source.id}.m4a`);
+      await enhanceFile(fromRecipePath(mono.file), monoAbs);
+      mono = { ...mono, enhanced: toRecipePath(monoAbs) };
+    }
+    sources.push({ ...source, enhancedAudio: toRecipePath(outAbs), mono });
   }
   return {
     ...recipe,

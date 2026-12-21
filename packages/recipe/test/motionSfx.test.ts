@@ -9,7 +9,10 @@ import {
   pickMotionSfx,
   removeMotionSfx,
   setMotionSfx,
+  SFX_STYLES,
+  sfxForStyle,
   sfxStyleFor,
+  type SfxStyleId,
 } from "../src/motionSfx";
 import { MotionSchema, parseRecipe, type Motion, type Recipe } from "../src/schema";
 
@@ -69,7 +72,7 @@ describe("som dos motions", () => {
     expect(sfxStyleFor(motion("a", "keyword", 1, { text: "OI", variant: "slide" }))).toBe("click");
     expect(sfxStyleFor(motion("a", "keyword", 1, { text: "OI", variant: "marker" }))).toBe("click");
     expect(sfxStyleFor(motion("a", "statement", 1, { text: "Clica", variant: "cta" }))).toBe("ding");
-    expect(sfxStyleFor(motion("a", "zoom", 1, { style: "punch" }))).toBe("impact");
+    expect(sfxStyleFor(motion("a", "zoom", 1, { style: "punch" }))).toBe("whooshFast");
     expect(sfxStyleFor(motion("a", "zoom", 1, { style: "smooth" }))).toBeNull();
     expect(sfxStyleFor(motion("a", "zoom", 1, { style: "punch" }, { group: PUNCH_IN_GROUP }))).toBeNull();
     expect(sfxStyleFor(motion("a", "flash", 1))).toBe("shutter");
@@ -87,15 +90,27 @@ describe("som dos motions", () => {
     expect(pickMotionSfx(m, [])).toBeNull();
   });
 
-  it("som nasce no motion (whoosh adiantado), BOOM longo vira impacto curto com fade", () => {
-    const r = recipe([motion("k", "kinetic", 4, { text: "Frase" }), motion("z", "zoom", 10, { style: "punch" })]);
-    const out = attachMotionSfx(r, ["k", "z"], LIB);
+  it("som nasce no motion (whoosh adiantado), som longo é cortado com fade", () => {
+    const r = recipe([motion("k", "kinetic", 4, { text: "Frase" }), motion("a", "annotation", 10, { text: "Isso" })]);
+    const out = attachMotionSfx(r, ["k", "a"], LIB);
     const k = motionSfxClip(out, "k")!;
     expect(k).toMatchObject({ kind: "sfx", motionId: "k", start: 3.95 });
-    const z = motionSfxClip(out, "z")!;
-    expect(z).toMatchObject({ assetId: "sfx_boom-01", start: 10, duration: 2.5, fadeOutSeconds: 0.3 });
+    expect(motionSfxClip(out, "a")).toMatchObject({ assetId: "sfx_sound-lapis", start: 10, duration: 1.6, fadeOutSeconds: 0.3 });
     // não duplica
     expect(attachMotionSfx(out, ["k"], LIB)).toBe(out);
+  });
+
+  it("zoom punch usa whoosh rápido; Deep Hit e BOOM nunca entram sozinhos", () => {
+    const lib = [asset("01 Deep Hit A", 11), asset("02 Deep Hit B", 6.6), ...LIB];
+    for (const id of ["z1", "z2", "z3", "z4"]) {
+      const out = attachMotionSfx(recipe([motion(id, "zoom", 10, { style: "punch" })]), [id], lib);
+      const clip = motionSfxClip(out, id)!;
+      expect(clip.assetId).toMatch(/fast-woosh/);
+      expect(clip.duration).toBeLessThanOrEqual(0.8);
+    }
+    for (const s of Object.keys(SFX_STYLES) as SfxStyleId[]) {
+      expect(sfxForStyle(s, lib).filter((a) => /deep hit|boom/i.test(a.name))).toEqual([]);
+    }
   });
 
   it("receita com duas peças no mesmo instante toca um som só", () => {

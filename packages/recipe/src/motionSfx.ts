@@ -19,7 +19,6 @@ export type SfxStyleId =
   | "whooshFast"
   | "whooshSoft"
   | "whooshBig"
-  | "impact"
   | "shutter"
   | "pencil"
   | "tick"
@@ -30,7 +29,7 @@ interface SfxStyle {
   label: string;
   /** Nomes da biblioteca que servem, em ordem de preferência */
   patterns: RegExp[];
-  /** O som é cortado aqui (BOOM de 13 s vira um impacto curto, com fade) */
+  /** O som é cortado aqui (som longo vira um efeito curto, com fade) */
   maxSeconds: number;
   volume: number;
   /** Começa antes do motion (whoosh "puxa" a entrada) */
@@ -39,6 +38,7 @@ interface SfxStyle {
   fallback?: SfxStyleId;
 }
 
+// só efeitos rápidos e dinâmicos: impacto grave e longo (Deep Hit, BOOM) não entra sozinho (pedido do operador)
 export const SFX_STYLES: Record<SfxStyleId, SfxStyle> = {
   // o "Click" seco da biblioteca (o clique dura ~0,2 s), sempre o mesmo
   click: { label: "Click", patterns: [/^click$/i], maxSeconds: 0.5, volume: 0.5, lead: 0, fallback: "pop" },
@@ -47,7 +47,6 @@ export const SFX_STYLES: Record<SfxStyleId, SfxStyle> = {
   whooshFast: { label: "Whoosh rápido", patterns: [/^fast woosh/i, /^swoosh 0\d/i, /^swoosh( \d)?$/i, /^transition woosh/i, /^woosh 1$/i], maxSeconds: 0.8, volume: 0.5, lead: 0.05 },
   whooshSoft: { label: "Whoosh suave", patterns: [/^light whoosh/i, /^whoosh clean/i, /^main swoosh/i, /^cinematic whoosh/i, /simple whoosh/i], maxSeconds: 1.6, volume: 0.45, lead: 0.1 },
   whooshBig: { label: "Whoosh forte", patterns: [/^big woosh/i, /^deep woosh/i, /^drum woosh/i, /^aggresive woosh/i], maxSeconds: 1.5, volume: 0.5, lead: 0.1 },
-  impact: { label: "Impacto", patterns: [/deep hit/i, /impact hit/i, /full hit/i, /^boom \d+/i], maxSeconds: 2.5, volume: 0.45, lead: 0 },
   shutter: { label: "Câmera / flash", patterns: [/^cam shutter/i, /^film shutter/i], maxSeconds: 1.2, volume: 0.5, lead: 0 },
   pencil: { label: "Lápis / rabisco", patterns: [/sound lapis/i], maxSeconds: 1.6, volume: 0.5, lead: 0 },
   tick: { label: "Contagem", patterns: [/^gears/i], maxSeconds: 1.6, volume: 0.4, lead: 0 },
@@ -84,7 +83,7 @@ export function sfxStyleFor(m: Motion): SfxStyleId | null {
     case "arrow":
       return "whooshFast";
     case "zoom":
-      return p.style === "punch" ? "impact" : null;
+      return p.style === "punch" ? "whooshFast" : null;
     case "flash":
       return "shutter";
     case "speedLines":

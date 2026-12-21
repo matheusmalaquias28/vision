@@ -88,6 +88,7 @@ export function applyTemplate(recipe: Recipe, templateId: string): Recipe {
           style: {
             ...style,
             fontFamily: "Inter",
+            fontWeight: 900,
             fontSizePx: 52,
             textColor: "#FFFFFF",
             highlightColor: "#FFFFFF",
@@ -108,6 +109,7 @@ export function applyTemplate(recipe: Recipe, templateId: string): Recipe {
           style: {
             ...style,
             fontFamily: "Archivo Black",
+            fontWeight: 900,
             fontSizePx: 72,
             textColor: "#FFFFFF",
             highlightColor: "#FFD700",
@@ -126,6 +128,7 @@ export function applyTemplate(recipe: Recipe, templateId: string): Recipe {
           style: {
             ...style,
             fontFamily: "Montserrat",
+            fontWeight: 900,
             fontSizePx: 54,
             highlightColor: "#7CFC9B",
             strokeWidthPx: 10,

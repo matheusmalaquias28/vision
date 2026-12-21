@@ -1,4 +1,4 @@
-import { captionBlockLimit, regroupBlocks, type Recipe } from "@vision/recipe";
+import { captionBlockLimit, NEW_CAPTION_STYLE, regroupBlocks, type Recipe } from "@vision/recipe";
 import React from "react";
 import {
   ColorField,
@@ -19,14 +19,14 @@ const CAPTION_MODELS: { id: string; label: string; title: string; patch: Partial
   {
     id: "classico",
     label: "Clássico",
-    title: "Poppins Black, contorno grosso, entra com pop (o padrão)",
+    title: "Poppins Black, contorno grosso, caixa alta, entra com pop",
     patch: { fontFamily: "Poppins", fontWeight: 900, strokeWidthPx: 6, uppercase: true, animation: "pop" },
   },
   {
     id: "suave",
     label: "Suave",
-    title: "A frase sobe e aparece com desaceleração; a palavra falada ganha cor aos poucos",
-    patch: { fontFamily: "Poppins", fontWeight: 800, strokeWidthPx: 4, uppercase: true, animation: "smooth" },
+    title: "Poppins SemiBold, a frase sobe e aparece com desaceleração; a palavra falada ganha cor aos poucos (o padrão)",
+    patch: { ...NEW_CAPTION_STYLE, strokeWidthPx: 6 },
   },
   {
     id: "palavra",
@@ -49,8 +49,8 @@ const CAPTION_MODELS: { id: string; label: string; title: string; patch: Partial
 ];
 
 const ANIMATION_OPTIONS: { value: CaptionStyle["animation"]; label: string }[] = [
-  { value: "pop", label: "Pop (padrão)" },
-  { value: "smooth", label: "Suave" },
+  { value: "pop", label: "Pop" },
+  { value: "smooth", label: "Suave (padrão)" },
   { value: "reveal", label: "Palavra a palavra" },
   { value: "box", label: "Caixa no destaque" },
   { value: "blur", label: "Desfoque elegante" },
