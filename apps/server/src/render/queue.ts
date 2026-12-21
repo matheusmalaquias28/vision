@@ -6,8 +6,10 @@ import { renderRecipe } from "./renderJob";
 export interface RenderJobInfo {
   id: string;
   projectId: string;
-  status: "queued" | "rendering" | "done" | "error";
+  status: "queued" | "rendering" | "done" | "error" | "canceled";
   progress: number;
+  /** Cancelamento pedido, o render ainda está parando */
+  canceling?: boolean;
   /** Na fila: quantos renders (de qualquer projeto) vêm antes deste */
   ahead?: number;
   outputPath?: string;
@@ -15,6 +17,8 @@ export interface RenderJobInfo {
 }
 
 const jobs = new Map<string, RenderJobInfo>();
+/** Interrompe o render em andamento de cada job */
+const aborts = new Map<string, AbortController>();
 /**
  * Um render por vez (vídeo curto, VPS de 4 vCPU): os jobs entram numa fila
  * encadeada. Render em paralelo dobraria CPU, RAM e disco temporário.
@@ -40,20 +44,30 @@ export function enqueueRender(projectId: string, by?: { id: string; name: string
   const job: RenderJobInfo = { id, projectId, status: "queued", progress: 0 };
   jobs.set(id, job);
   chain = chain.then(async () => {
+    // cancelado enquanto esperava: passa a vez
+    if (job.status === "canceled") return;
+    const abort = new AbortController();
+    aborts.set(id, abort);
     job.status = "rendering";
     const startedAt = Date.now();
     try {
       const { outputPath } = await renderRecipe(loadRecipe(projectId), (f) => {
         job.progress = f;
-      });
+      }, abort.signal);
       job.status = "done";
       job.progress = 1;
       job.outputPath = toRecipePath(outputPath);
     } catch (err) {
-      job.status = "error";
-      job.error = err instanceof Error ? err.message : String(err);
-      console.warn(`Render de ${projectId} falhou:`, job.error);
+      if (abort.signal.aborted) {
+        job.status = "canceled";
+      } else {
+        job.status = "error";
+        job.error = err instanceof Error ? err.message : String(err);
+        console.warn(`Render de ${projectId} falhou:`, job.error);
+      }
     }
+    delete job.canceling;
+    aborts.delete(id);
     // painel de desempenho: quem renderizou, quando e quanto levou
     await recordWork({
       kind: "render",
@@ -62,9 +76,29 @@ export function enqueueRender(projectId: string, by?: { id: string; name: string
       projectId,
       ok: job.status === "done",
       seconds: (Date.now() - startedAt) / 1000,
-      detail: job.error ?? null,
+      detail: job.status === "canceled" ? "cancelado" : (job.error ?? null),
     });
   });
+  return withAhead(job);
+}
+
+/**
+ * Cancela um render. Na fila: sai na hora. Renderizando: o Chrome e o ffmpeg
+ * param e o job vira "canceled" quando terminam de fechar (até lá continua
+ * ativo, com `canceling`; o próximo da fila só começa depois). Job já acabado
+ * fica como está. undefined = job desconhecido.
+ */
+export function cancelRender(id: string, by?: string): RenderJobInfo | undefined {
+  const job = jobs.get(id);
+  if (!job) return undefined;
+  if (active(job) && !job.canceling) {
+    console.log(`Render de ${job.projectId} cancelado${by ? ` por ${by}` : ""} (${job.status === "queued" ? "na fila" : `${Math.round(job.progress * 100)}%`})`);
+    if (job.status === "queued") job.status = "canceled";
+    else {
+      job.canceling = true;
+      aborts.get(id)?.abort();
+    }
+  }
   return withAhead(job);
 }
 

@@ -33,8 +33,10 @@ export interface MusicTrack {
 export interface RenderJob {
   id: string;
   projectId: string;
-  status: "queued" | "rendering" | "done" | "error";
+  status: "queued" | "rendering" | "done" | "error" | "canceled";
   progress: number;
+  /** Cancelamento pedido, o render ainda está parando */
+  canceling?: boolean;
   /** Na fila: quantos renders vêm antes deste */
   ahead?: number;
   outputPath?: string;
@@ -343,6 +345,10 @@ export const startRender = (id: string) =>
 /** null = o servidor não conhece o job (reiniciou no meio): o render se perdeu */
 export const getRenderJob = (jobId: string) =>
   fetch(`/api/render-jobs/${jobId}`).then((r) => (r.status === 404 ? null : json<RenderJob>(r)));
+
+/** Cancela só este render (na fila ou em andamento) */
+export const cancelRenderJob = (jobId: string) =>
+  fetch(`/api/render-jobs/${jobId}/cancel`, { method: "POST" }).then((r) => json<RenderJob>(r));
 
 /** Render ainda na fila ou rodando do projeto (o editor reaberto volta a acompanhar) */
 export const getActiveRenderJob = (projectId: string) =>

@@ -35,7 +35,7 @@ import { getFilmstrips } from "./pipeline/filmstrip";
 import { getPreviewProxies, queuePreviewProxy } from "./pipeline/previewProxy";
 import { getThumbnail } from "./pipeline/thumbnail";
 import { getFileWaveform, getWaveforms } from "./pipeline/waveform";
-import { activeJobFor, enqueueRender, getJob } from "./render/queue";
+import { activeJobFor, cancelRender, enqueueRender, getJob } from "./render/queue";
 import { recordEditSeconds, recordWork } from "./demands/tracking";
 import { noteProjectWrite, startAutoEditLoop } from "./demands/autoEdit";
 import { cleanupStaleRemotionTemp, warmBundle } from "./render/bundle";
@@ -568,6 +568,16 @@ app.get("/api/render-jobs/:jobId", (req, res) => {
   const job = getJob(req.params.jobId);
   if (!job) {
     res.status(404).json({ error: "job não encontrado" });
+    return;
+  }
+  res.json(job);
+});
+
+/** Cancela este render (na fila ou em andamento); os outros da fila seguem */
+app.post("/api/render-jobs/:jobId/cancel", (req, res) => {
+  const job = cancelRender(req.params.jobId, req.user?.name);
+  if (!job) {
+    res.status(404).json({ error: "este render não existe mais (o servidor reiniciou)" });
     return;
   }
   res.json(job);

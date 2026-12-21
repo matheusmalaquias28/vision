@@ -1,6 +1,7 @@
 import { outputDuration, placeMotions, type Recipe } from "@vision/recipe";
 import React, { useEffect, useRef, useState } from "react";
 import {
+  cancelRenderJob,
   deliverProject,
   getActiveRenderJob,
   getRenderJob,
@@ -8,6 +9,7 @@ import {
   type ProjectDemand,
   type RenderJob,
 } from "../api";
+import { ConfirmButton } from "../ui/ConfirmButton";
 import { Section } from "../ui/controls";
 import { Icon } from "./Icon";
 
@@ -76,6 +78,12 @@ export const RenderPanel: React.FC<RenderPanelProps> = ({
         }
         setJob(j);
         if (j.status === "done" || j.status === "error") stopPolling();
+        if (j.status === "canceled") {
+          stopPolling();
+          // outro render deste vídeo ainda na fila (pedido em outra aba): passa a acompanhar esse
+          const other = await getActiveRenderJob(recipe.projectId);
+          if (other && !pollRef.current) follow(other);
+        }
       } catch {
         // erro transitório de rede; tenta de novo no próximo tick
       }
@@ -106,6 +114,17 @@ export const RenderPanel: React.FC<RenderPanelProps> = ({
       // garante que o render usa exatamente o que está na tela
       await saveIfDirty();
       follow(await startRender(recipe.projectId));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const cancel = async () => {
+    if (!job) return;
+    setError(null);
+    try {
+      // o acompanhamento (a cada 1,5 s) mostra quando parou de vez
+      setJob(await cancelRenderJob(job.id));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -148,15 +167,17 @@ export const RenderPanel: React.FC<RenderPanelProps> = ({
 
       <button className="primary btn-block" disabled={rendering} onClick={render}>
         <Icon name="export" size={15} />
-        {job?.status === "queued"
-          ? job.ahead
-            ? `Na fila: ${job.ahead} ${job.ahead === 1 ? "render" : "renders"} antes`
-            : "Começando…"
-          : rendering
-            ? `Renderizando ${progress}%`
-            : dirty
-              ? "Salvar e renderizar"
-              : "Renderizar"}
+        {job?.canceling
+          ? "Cancelando…"
+          : job?.status === "queued"
+            ? job.ahead
+              ? `Na fila: ${job.ahead} ${job.ahead === 1 ? "render" : "renders"} antes`
+              : "Começando…"
+            : rendering
+              ? `Renderizando ${progress}%`
+              : dirty
+                ? "Salvar e renderizar"
+                : "Renderizar"}
       </button>
       {job?.status === "queued" && (job.ahead ?? 0) > 0 && (
         <p className="note">
@@ -168,6 +189,17 @@ export const RenderPanel: React.FC<RenderPanelProps> = ({
           <span style={{ width: `${progress}%` }} />
         </div>
       )}
+      {rendering && !job?.canceling && (
+        <ConfirmButton
+          className="btn-block"
+          title="Para só a renderização deste vídeo; as outras da fila continuam"
+          question="Cancelar esta renderização?"
+          onConfirm={cancel}
+        >
+          Cancelar renderização
+        </ConfirmButton>
+      )}
+      {job?.status === "canceled" && <p className="note">Renderização cancelada.</p>}
       {job?.status === "done" && job.outputPath && (
         <a
           className="file-btn"

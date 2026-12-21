@@ -1,6 +1,7 @@
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { renderMedia, selectComposition, type ChromiumOptions, type X264Preset } from "@remotion/renderer";
+import { makeCancelSignal, renderMedia, selectComposition, type ChromiumOptions, type X264Preset } from "@remotion/renderer";
 import { ensureTransitionSfx, recipeMediaFiles, type Recipe } from "@vision/recipe";
 import { loadCatalog } from "../library/catalog";
 import { projectDir } from "../paths";
@@ -101,7 +102,9 @@ export interface RenderResult {
 
 export async function renderRecipe(
   recipe: Recipe,
-  onProgress?: (fraction: number) => void
+  onProgress?: (fraction: number) => void,
+  /** Cancelar: o render para e rejeita */
+  signal?: AbortSignal
 ): Promise<RenderResult> {
   // folga de disco: sem ela o render falha no meio (ENOSPC) e deixa lixo para trás
   const free = freeTempBytes();
@@ -114,6 +117,7 @@ export async function renderRecipe(
   // escuro pelo render do que pelo navegador; converte antes (uma vez só)
   const ensured = await ensureWorkingSources(recipe, (msg) => console.log(`[render ${recipe.projectId}] ${msg}`));
   if (ensured.changed) saveRecipe(ensured.recipe);
+  signal?.throwIfAborted();
   recipe = ensured.recipe;
   // toda transição vai com som (projeto salvo sem ele, biblioteca vazia na hora de aceitar...)
   const withSfx = ensureTransitionSfx(recipe, loadCatalog().assets);
@@ -131,7 +135,19 @@ export async function renderRecipe(
     "renders",
     `render-${timestamp}.mp4`
   );
-  await renderToFile(recipe, outputPath, onProgress);
+  try {
+    await renderToFile(recipe, outputPath, onProgress, signal);
+    // cancelado no último instante: vale o cancelamento
+    signal?.throwIfAborted();
+  } catch (err) {
+    // vídeo pela metade não pode ficar: o envio ao Drive pega o render mais recente da pasta
+    try {
+      fs.rmSync(outputPath, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    } catch (e) {
+      console.warn(`[render ${recipe.projectId}] não deu para apagar o arquivo incompleto ${outputPath}:`, e);
+    }
+    throw err;
+  }
   return { outputPath };
 }
 
@@ -139,7 +155,8 @@ export async function renderRecipe(
 export async function renderToFile(
   recipe: Recipe,
   outputPath: string,
-  onProgress?: (fraction: number) => void
+  onProgress?: (fraction: number) => void,
+  signal?: AbortSignal
 ): Promise<void> {
   // um bundle por processo (não copia a mídia de novo a cada render)
   const serveUrl = await getServeUrl();
@@ -150,9 +167,12 @@ export async function renderToFile(
   const inputProps = { recipe };
   const chromiumOptions: ChromiumOptions = { gl: renderGl() };
   const timeoutInMilliseconds = renderTimeoutMs();
+  const { cancelSignal, cancel } = makeCancelSignal();
+  signal?.addEventListener("abort", cancel, { once: true });
 
   await withBrowserRetry(
     async () => {
+      signal?.throwIfAborted();
       const composition = await selectComposition({
         serveUrl,
         id: COMPOSITION_ID,
@@ -160,6 +180,7 @@ export async function renderToFile(
         chromiumOptions,
         timeoutInMilliseconds,
       });
+      signal?.throwIfAborted();
       await renderMedia({
         composition,
         serveUrl,
@@ -170,6 +191,7 @@ export async function renderToFile(
         x264Preset: renderX264Preset(),
         chromiumOptions,
         timeoutInMilliseconds,
+        cancelSignal,
         onProgress: ({ progress }) => onProgress?.(progress),
       });
     },

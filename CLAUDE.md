@@ -292,7 +292,12 @@ e é planejado DEPOIS dos cortes, sobre o vídeo final.
   (a receita é lida quando começa); renderizando, aceita só mais um. O editor
   mostra "Na fila: N antes" (`ahead`), retoma o job ativo ao reabrir
   (`GET /api/projects/:id/render-job`) e avisa job perdido (404 = servidor
-  reiniciou) — antes, esperar na fila aparecia como "Renderizando 0%" e o
+  reiniciou). "Cancelar renderização" (`POST /api/render-jobs/:jobId/cancel`,
+  `cancelRender`): na fila sai na hora; renderizando, `AbortSignal` →
+  `makeCancelSignal` do Remotion, job fica `canceling` até parar e vira
+  `canceled`; os outros da fila seguem. Render cancelado ou que falhou apaga o
+  MP4 incompleto (o envio ao Drive pega o render mais recente da pasta).
+  Antes, esperar na fila aparecia como "Renderizando 0%" e o
   clique de novo enfileirava o mesmo vídeo várias vezes. Render recusa com < 3 GB livres.
   Chrome que não abre a tempo ("while setting up the headless browser": a VPS
   chegou a travar por instantes no host do provedor, com o projeto bom):
